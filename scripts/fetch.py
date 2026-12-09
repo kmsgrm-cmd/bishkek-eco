@@ -55,10 +55,14 @@ def waqi_cities():
     out = {}
     for c, (la, lo) in WAQI_CITIES.items():
         m = safe(f"waqi map {c}", lambda: get(f"https://api.waqi.info/map/bounds?latlng={la-.15},{lo-.2},{la+.15},{lo+.2}&token={tok}"))
-        sts = [s for s in (m or {}).get("data", []) if str(s.get("aqi", "-")).isdigit() and s.get("uid", 0) > 0]
+        sts = [s for s in (m or {}).get("data", []) if str(s.get("aqi", "-")).isdigit()]
         sts.sort(key=lambda s: (s["lat"] - la) ** 2 + (s["lon"] - lo) ** 2)
         vals, names = [], []
         for s in sts[:8]:
+            if s["uid"] < 0:  # народные датчики: индекс на карте уже считается по PM2.5
+                vals.append(int(s["aqi"]))
+                names.append(s["station"]["name"])
+                continue
             d = safe(f"waqi feed {c}", lambda: get(f"https://api.waqi.info/feed/@{s['uid']}/?token={tok}"))
             pm = ((d or {}).get("data") or {}).get("iaqi", {}).get("pm25", {}).get("v") if d and d.get("status") == "ok" else None
             if pm is not None:
