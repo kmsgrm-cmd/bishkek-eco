@@ -8,8 +8,8 @@ EPS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems
 # Жилмассивы-новостройки, где преобладают частные дома без газа и центрального отопления.
 SETTLEMENTS = ["Ак-Орго", "Арча-Бешик", "Ак-Ордо", "Калыс-Ордо", "Кок-Жар", "Ала-Тоо", "Бакай-Ата", "Рухий Мурас",
                "Ынтымак", "Кызыл-Аскер", "Касым", "Токолдош", "Дордой", "Алтын-Ордо", "Колмо", "Красный Строитель",
-               "Ак-Тилек", "Ак-Босого", "Келечек", "Энесай", "Ак-Бата", "Кара-Жыгач", "Тынчтык", "Улан", "Чон-Арык",
-               "Орто-Сай", "Нижний Ала-Арча", "Ак-Ата", "Джал", "Дордой-1", "Достук"]
+               "Ак-Тилек", "Ак-Босого", "Келечек", "Энесай", "Ак-Бата", "Кара-Жыгач", "Тынчтык", "Чон-Арык",
+               "Орто-Сай", "Нижний Ала-Арча", "Ак-Ата"]
 
 
 def overpass(q):
@@ -42,6 +42,9 @@ for e in pts:
     if la is None:
         continue
     if t.get("power") == "plant":
+        src = t.get("plant:source", "")
+        if src in ("hydro", "solar", "wind") or (not name and src not in ("coal", "gas", "oil", "waste", "biomass")):
+            continue
         out["plants"].append({"name": name or "Электростанция", "src": t.get("plant:source", ""), "la": la, "lo": lo})
     elif t.get("landuse") == "landfill":
         out["landfills"].append({"name": name or "Свалка", "la": la, "lo": lo})
