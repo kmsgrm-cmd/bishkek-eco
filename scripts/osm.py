@@ -5,7 +5,9 @@ import json, sys, time, urllib.request, urllib.parse
 BBOX = "42.72,74.40,42.99,74.82"
 EPS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
        "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
-# Жилмассивы-новостройки, где преобладают частные дома без газа и центрального отопления.
+# Жилмассивы с частной застройкой без центрального отопления. По данным мэрии (24.kg, 10.11.2026), из 112 жилмассивов
+# Бишкека 58 не газифицированы, а в газифицированных газом отапливается лишь около 39 из 53 тысяч абонентов,
+# поэтому угольное отопление встречается во всех перечисленных. Официального поимённого списка нет.
 SETTLEMENTS = ["Ак-Орго", "Арча-Бешик", "Ак-Ордо", "Калыс-Ордо", "Кок-Жар", "Ала-Тоо", "Бакай-Ата", "Рухий Мурас",
                "Ынтымак", "Кызыл-Аскер", "Касым", "Токолдош", "Дордой", "Алтын-Ордо", "Колмо", "Красный Строитель",
                "Ак-Тилек", "Ак-Босого", "Келечек", "Энесай", "Ак-Бата", "Кара-Жыгач", "Тынчтык", "Чон-Арык",
@@ -45,7 +47,7 @@ for e in pts:
         src = t.get("plant:source", "")
         if src in ("hydro", "solar", "wind") or (not name and src not in ("coal", "gas", "oil", "waste", "biomass")):
             continue
-        out["plants"].append({"name": name or "Электростанция", "src": t.get("plant:source", ""), "la": la, "lo": lo})
+        out["plants"].append({"name": name or {"coal": "Угольная котельная", "waste": "Мусоросжигательный завод"}.get(src, "Котельная"), "src": t.get("plant:source", ""), "la": la, "lo": lo})
     elif t.get("landuse") == "landfill":
         out["landfills"].append({"name": name or "Свалка", "la": la, "lo": lo})
     elif t.get("place") and any(s in name.lower() for s in low):
@@ -56,6 +58,18 @@ for w in roads:
     g = [[round(p["lat"], 4), round(p["lon"], 4)] for p in w.get("geometry", [])]
     if len(g) > 1:
         out["roads"].append(g)
+# убираем повторы: одно и то же место бывает в OSM и точкой «жилмассив», и точкой «новостройка»
+import re, math
+def norm(n):
+    n = re.sub(r"(?i)жилмассив|новостройка|ж/м|[«»\"]", "", n)
+    return re.sub(r"\s+", " ", n).strip(" ,–-")
+uniq = []
+for s in out["settlements"]:
+    s["name"] = norm(s["name"]) or s["name"]
+    if any(u["name"].lower() == s["name"].lower() and math.hypot(u["la"] - s["la"], (u["lo"] - s["lo"]) * 0.73) < 0.02 for u in uniq):
+        continue
+    uniq.append(s)
+out["settlements"] = uniq
 json.dump(out, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 print({k: len(v) for k, v in out.items()})
 print([p["name"] for p in out["plants"]], [p["name"] for p in out["landfills"]], [p["name"] for p in out["settlements"]])
