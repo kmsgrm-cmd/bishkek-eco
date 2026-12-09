@@ -1,0 +1,23 @@
+name: Источники смога из OpenStreetMap
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/osm.py"]
+permissions:
+  contents: write
+jobs:
+  osm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/osm.py osm.json
+      - name: Сохранить
+        run: |
+          git add osm.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -m "Обновление источников смога из OpenStreetMap"
+          git pull --rebase -q && git push -q
