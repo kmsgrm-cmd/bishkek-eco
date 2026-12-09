@@ -41,22 +41,30 @@ def waqi():
     return [{"la": s["lat"], "lo": s["lon"], "aqi": s["aqi"], "name": s["station"]["name"], "ts": s["station"]["time"], "uid": s["uid"]} for s in d["data"]]
 
 
-WAQI_CITIES = ["almaty", "tashkent", "dushanbe", "astana", "moscow", "ulaanbaatar", "beijing", "delhi", "istanbul", "berlin"]
+WAQI_CITIES = {"almaty": (43.24, 76.89), "tashkent": (41.31, 69.28), "dushanbe": (38.56, 68.79), "astana": (51.17, 71.45),
+               "moscow": (55.76, 37.62), "ulaanbaatar": (47.89, 106.91), "beijing": (39.9, 116.4), "delhi": (28.61, 77.21),
+               "istanbul": (41.01, 28.98), "berlin": (52.52, 13.4)}
 
 
 def waqi_cities():
-    """Измеренный индекс по PM2.5 в других городах (станции WAQI). Берём только подындекс PM2.5:
-    общий индекс станции может считаться по одному CO, если датчик частиц молчит."""
+    """Медиана подындекса PM2.5 по станциям WAQI в радиусе ~15 км от центра каждого города.
+    Берём только PM2.5: общий индекс станции может считаться по одному CO, если датчик частиц молчит."""
     tok = os.environ.get("WAQI_TOKEN")
     if not tok:
         return None
     out = {}
-    for c in WAQI_CITIES:
-        d = safe(f"waqi {c}", lambda: get(f"https://api.waqi.info/feed/{c}/?token={tok}"))
-        if not d or d.get("status") != "ok":
-            continue
-        pm = (d["data"].get("iaqi") or {}).get("pm25", {}).get("v")
-        out[c] = {"aqi": pm, "station": d["data"]["city"]["name"], "ts": d["data"]["time"].get("iso")}
+    for c, (la, lo) in WAQI_CITIES.items():
+        m = safe(f"waqi map {c}", lambda: get(f"https://api.waqi.info/map/bounds?latlng={la-.15},{lo-.2},{la+.15},{lo+.2}&token={tok}"))
+        sts = [s for s in (m or {}).get("data", []) if str(s.get("aqi", "-")).isdigit() and s.get("uid", 0) > 0]
+        sts.sort(key=lambda s: (s["lat"] - la) ** 2 + (s["lon"] - lo) ** 2)
+        vals, names = [], []
+        for s in sts[:8]:
+            d = safe(f"waqi feed {c}", lambda: get(f"https://api.waqi.info/feed/@{s['uid']}/?token={tok}"))
+            pm = ((d or {}).get("data") or {}).get("iaqi", {}).get("pm25", {}).get("v") if d and d.get("status") == "ok" else None
+            if pm is not None:
+                vals.append(pm)
+                names.append(s["station"]["name"])
+        out[c] = {"aqi": round(statistics.median(vals)) if vals else None, "n": len(vals), "station": "; ".join(names[:3])}
     return out
 
 
