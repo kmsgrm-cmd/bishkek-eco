@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Экология Бишкека</title>
+<meta name="claude:search" content="Сводная страница об экологии Бишкека: качество воздуха из нескольких источников, инверсия и смог, погода, землетрясения в радиусе 500 км, расход реки и УФ-индекс. Читается как городская сводка, с силуэтом гор Ала-Тоо в дымке, которая густеет с загрязнением. Похоже на экологический мониторинг или дашборд качества воздуха.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Golos+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: спокойная городская сводка, как табло метеостанции; факты, без паники.
+   IDEA: смотровая площадка с видом на Ала-Тоо: горы видно ровно настолько, насколько чист воздух.
+   PICTURE: силуэт хребта со снежными вершинами, дымка над городом густеет по AQI.
+   COLOUR and TYPE: снег и глубокий горный сланец, ледниковая бирюза, акцент — красный флага; Unbounded + Golos Text.
+   LAYOUT: шапка-панорама, затем полосы: воздух, инверсия, погода, землетрясения, вода, прочее, источники. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f9,#0d1a23);--card:light-dark(#ffffff,#132532);--ink:light-dark(#11293a,#e6eef3);--mute:light-dark(#5a6f7d,#93a8b6);--line:light-dark(#dbe3e9,#24394a);--teal:light-dark(#1f7a8c,#5cc2d4);--red:#d8232a;--sky1:light-dark(#cfe6f2,#16344a);--sky2:light-dark(#f4f7f9,#0d1a23)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--teal)}
+h1,h2{font-family:Unbounded,"Golos Text",sans-serif;font-weight:700;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,5vw,48px)}h2{font-size:clamp(22px,3vw,30px);margin-bottom:6px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.hero{background:linear-gradient(var(--sky1),var(--sky2));padding-bottom:0}
+.top{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.status{font-size:14px;color:var(--mute);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mute);flex:none}.dot.live{background:#2e9e4f}
+button{font:500 15px "Golos Text",sans-serif;min-height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.lede{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(16px,3vw,40px);align-items:end}
+.big{font:700 clamp(64px,11vw,120px)/1 Unbounded,sans-serif;letter-spacing:-.02em}
+.cat{font-size:20px;font-weight:700}.sub{color:var(--mute);font-size:15px;max-width:60ch}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.pano{min-height:clamp(220px,30vw,340px)}
+.srcs{display:grid;gap:10px;margin-top:18px}
+.row{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 5.5em;gap:12px;align-items:center;font-size:15px}
+.bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;border-radius:7px}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}
+.note{font-size:13px;color:var(--mute)}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:9px;border:1px solid var(--line);color:var(--mute);margin-left:6px;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin-top:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.card b{display:block;font:700 26px/1.2 Unbounded,sans-serif;white-space:nowrap}.card span{font-size:14px;color:var(--mute)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:16px}
+.chart{min-height:260px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:500}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}.alt{background:var(--card)}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:4px 8px;border-radius:6px;white-space:nowrap;display:none;z-index:2}
+ul.plain{padding-left:1.1em;margin:8px 0}ul.plain li{margin:4px 0}
+html{scroll-padding-top:72px}
+@media(max-width:820px){.lede,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr) 5em}.row .bar{grid-column:1/-1;order:3}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .6s ease}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<header class="band hero"><div class="wrap">
+  <div class="top"><div class="status"><span class="dot" id="dot"></span><span id="stat">Загружаю данные…</span></div><button id="refresh" type="button">Обновить</button></div>
+  <div class="lede">
+    <div>
+      <h1 id="headline">Экология Бишкека</h1>
+      <div style="margin-top:14px"><span class="big" id="bigAqi">—</span></div>
+      <div class="cat" id="bigCat"></div>
+      <p class="sub" id="bigSub">Индекс качества воздуха (US AQI), медиана по независимым источникам.</p>
+    </div>
+    <div class="fig pano"><svg id="pano" aria-label="Силуэт гор Ала-Тоо в дымке"></svg></div>
+  </div>
+</div></header>
+
+<section class="band" id="air"><div class="wrap">
+  <h2>Воздух: что говорят разные источники</h2>
+  <p class="sub">Источники меряют по-разному: модель видит весь город грубо, дешёвые датчики во дворах завышают в туман и сырость, станции IQAir ближе всего к официальным приборам. Поэтому показаны все.</p>
+  <div class="srcs" id="srcs"></div>
+  <div class="grid" id="pollut"></div>
+  <p class="note">Доля от рекомендации ВОЗ 2021 (суточная норма; озон — 8 часов). Данные: модель CAMS через Open-Meteo, сетка ~10 км.</p>
+  <div class="two">
+    <div><h3>PM2.5 по модели: 2 дня назад и прогноз</h3><div class="fig chart" id="pmFig"><svg></svg><div class="tip"></div></div><p class="note">Пунктир — суточная норма ВОЗ 15 мкг/м³. Вертикаль — сейчас.</p></div>
+    <div><h3>Ловушка для смога: высота слоя перемешивания</h3><div class="fig chart" id="blhFig"><svg></svg><div class="tip"></div></div><p class="note" id="blhNote"></p></div>
+  </div>
+</div></section>
+
+<section class="band alt" id="sensors"><div class="wrap">
+  <h2>Народные датчики во дворах</h2>
+  <p class="sub">Сеть sensor.community, радиус 12 км от центра. Если влажность у датчика выше 85%, частицы воды считаются пылью и цифра сильно завышена — такие строки помечены.</p>
+  <div class="scroll"><table class="stack" id="scTab"></table></div>
+</div></section>
+
+<section class="band" id="weather"><div class="wrap">
+  <h2>Погода</h2>
+  <div class="grid" id="wNow"></div>
+  <div class="scroll" style="margin-top:16px"><table class="stack" id="wDays"></table></div>
+</div></section>
+
+<section class="band alt" id="quakes"><div class="wrap">
+  <h2 id="qHead">Землетрясения в радиусе 500 км за 30 дней</h2>
+  <p class="sub">Сводный каталог USGS (США) и EMSC (Европа), магнитуда от 2,5. Совпадающие события объединены.</p>
+  <div class="two">
+    <div class="fig chart" id="qFig" style="min-height:340px"><svg></svg><div class="tip"></div></div>
+    <div class="scroll" style="max-height:420px;overflow-y:auto"><table class="stack" id="qTab"></table></div>
+  </div>
+</div></section>
+
+<section class="band" id="water"><div class="wrap">
+  <h2>Вода и прочее</h2>
+  <div class="two">
+    <div><h3>Расход реки у Бишкека, м³/с</h3><div class="fig chart" id="flFig"><svg></svg><div class="tip"></div></div><p class="note">Гидрологическая модель GloFAS через Open-Meteo, ближайшая к городу ячейка (вероятно, Ала-Арча или Аламедин — не проверено). Это модель, а не гидропост.</p></div>
+    <div><h3>Солнце и ультрафиолет</h3><div class="grid" id="sun" style="margin-top:8px"></div>
+      <h3 style="margin-top:22px">Чего пока нет</h3>
+      <ul class="plain note">
+        <li>Пыльца: открытые прогнозы покрывают только Европу.</li>
+        <li>Радиационный фон: последние открытые замеры Safecast у Бишкека — 2019 год.</li>
+        <li>Качество воды в реках и водопроводе: открытого API не нашёл.</li>
+        <li>Станция посольства США: на AQICN нет данных с марта 2025.</li>
+      </ul></div>
+  </div>
+</div></section>
+
+<section class="band alt" id="sources"><div class="wrap">
+  <h2>Источники</h2>
+  <ul class="plain" id="srcList">
+    <li><a href="https://www.iqair.com/kyrgyzstan/bishkek">IQAir — Бишкек</a>: станции Swiss Embassy, Razzakova, ICM, Diamond, EcoSU и др. Без ключа API цифра переносится вручную.</li>
+    <li><a href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo Air Quality</a> (модель CAMS), <a href="https://open-meteo.com/">Open-Meteo погода</a>, <a href="https://open-meteo.com/en/docs/flood-api">Open-Meteo Flood</a> (GloFAS).</li>
+    <li><a href="https://maps.sensor.community/#12/42.8700/74.5900">sensor.community</a> — карта народных датчиков.</li>
+    <li><a href="https://earthquake.usgs.gov/earthquakes/map/">USGS</a> и <a href="https://www.seismicportal.eu/">EMSC Seismic Portal</a> — землетрясения.</li>
+    <li><a href="https://aqicn.org/city/kyrgyzstan/bishkek/">AQICN / WAQI</a> — для живых данных нужен бесплатный ключ.</li>
+    <li><a href="https://explore.openaq.org/">OpenAQ</a> — для живых данных нужен бесплатный ключ.</li>
+  </ul>
+  <p class="note" id="foot"></p>
+</div></section>
+
+<script type="application/json" id="snap">/*SNAPSHOT*/</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SNAP=JSON.parse($('snap').textContent);
+const LAT=42.87,LON=74.59,TZ='Asia/Bishkek';
+const nf=(v,d=0)=>v==null||isNaN(v)?'—':Number(v).toLocaleString('ru-RU',{maximumFractionDigits:d,minimumFractionDigits:d});
+const startDate=()=>{const d=new Date(Date.now()-30*864e5);return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')};
+const URLS={
+ fc:()=>'https://api.open-meteo.com/v1/forecast?latitude=42.87&longitude=74.59&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure,cloud_cover&hourly=temperature_2m,boundary_layer_height&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,uv_index_max,sunrise,sunset&timezone=Asia%2FBishkek&forecast_days=7&forecast_hours=48&wind_speed_unit=ms',
+ aq:()=>'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=42.87&longitude=74.59&current=us_aqi,european_aqi,pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide,dust,uv_index&hourly=pm2_5,pm10&past_days=2&forecast_days=3&timezone=Asia%2FBishkek',
+ usgs:()=>'https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude=42.87&longitude=74.59&maxradiuskm=500&minmagnitude=2.5&orderby=time&limit=100&starttime='+startDate(),
+ emsc:()=>'https://www.seismicportal.eu/fdsnws/event/1/query?format=json&lat=42.87&lon=74.59&maxradius=4.5&minmag=2.5&limit=100&orderby=time&start='+startDate(),
+ sc:()=>'https://data.sensor.community/airrohr/v1/filter/area=42.87,74.59,12',
+ fl:()=>'https://flood-api.open-meteo.com/v1/flood?latitude=42.87&longitude=74.59&daily=river_discharge&past_days=14&forecast_days=7'};
+const NORM={
+ fc:r=>({current:r.current,hourly:r.hourly,daily:r.daily}),
+ aq:r=>({current:r.current,hourly:r.hourly}),
+ usgs:r=>r.features.map(f=>({m:f.properties.mag,p:f.properties.place,t:f.properties.time,c:f.geometry.coordinates,u:f.properties.url})),
+ emsc:r=>r.features.map(f=>({m:f.properties.mag,p:f.properties.flynn_region,t:f.properties.time,c:[f.properties.lon,f.properties.lat,f.properties.depth],id:f.id})),
+ sc:r=>r.map(s=>({id:s.sensor.id,ty:s.sensor.sensor_type.name,la:+s.location.latitude,lo:+s.location.longitude,ts:s.timestamp,v:Object.fromEntries(s.sensordatavalues.map(v=>[v.value_type,+v.value]))})),
+ fl:r=>r.daily};
+async function get(u){const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),15000);try{const r=await fetch(u,{signal:ac.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(tm)}}
+
+// US AQI (EPA, 2024) из PM2.5
+const BP=[[0,9,0,50],[9.1,35.4,51,100],[35.5,55.4,101,150],[55.5,125.4,151,200],[125.5,225.4,201,300],[225.5,325.4,301,500]];
+const aqiPM=c=>{if(c==null||isNaN(c))return null;c=Math.floor(c*10)/10;for(const[a,b,i,j]of BP)if(c<=b)return Math.round((j-i)/(b-a)*(c-a)+i);return 500};
+const pmAqi=x=>{for(const[a,b,i,j]of BP)if(x<=j)return a+(x-i)*(b-a)/(j-i);return 325};
+const CATS=[[50,'Хорошо','#3a9d4e'],[100,'Умеренно','#c9a100'],[150,'Вредно для чувствительных групп','#ec7f1c'],[200,'Вредно','#d8232a'],[300,'Очень вредно','#8f3f97'],[1e9,'Опасно','#7e0023']];
+const cat=a=>CATS.find(c=>a<=c[0])||CATS[5];
+const ADV=['Можно гулять и проветривать.','Чувствительным людям лучше сократить долгие нагрузки на улице.','Детям, пожилым, астматикам — меньше времени на улице; проветривать коротко.','Всем стоит сократить время на улице; в помещении — очиститель воздуха, на улице — респиратор FFP2.','Оставаться в помещении, окна закрыты, очиститель воздуха; на улице — FFP2.','Оставаться в помещении, окна закрыты, очиститель воздуха; на улице — FFP2.'];
+const WMO={0:'Ясно',1:'Преимущественно ясно',2:'Переменная облачность',3:'Пасмурно',45:'Туман',48:'Изморозь, туман',51:'Морось',53:'Морось',55:'Сильная морось',56:'Ледяная морось',57:'Ледяная морось',61:'Небольшой дождь',63:'Дождь',65:'Сильный дождь',66:'Ледяной дождь',67:'Ледяной дождь',71:'Небольшой снег',73:'Снег',75:'Сильный снег',77:'Снежная крупа',80:'Ливень',81:'Ливень',82:'Сильный ливень',85:'Снегопад',86:'Сильный снегопад',95:'Гроза',96:'Гроза с градом',99:'Гроза с градом'};
+const REG={'KYRGYZSTAN':'Кыргызстан','TAJIKISTAN':'Таджикистан','EASTERN KAZAKHSTAN':'Восточный Казахстан','SOUTHERN KAZAKHSTAN':'Южный Казахстан','EASTERN UZBEKISTAN':'Восточный Узбекистан','UZBEKISTAN':'Узбекистан','SOUTHERN XINJIANG, CHINA':'Южный Синьцзян, Китай','NORTHERN XINJIANG, CHINA':'Северный Синьцзян, Китай','KAZAKHSTAN':'Казахстан','KYRGYZSTAN-XINJIANG BORDER REG.':'Граница Кыргызстана и Синьцзяна','TAJIKISTAN-XINJIANG BORDER REG.':'Граница Таджикистана и Синьцзяна'};
+const km=(la,lo)=>{const R=6371,r=Math.PI/180,dl=(la-LAT)*r,dn=(lo-LON)*r,a=Math.sin(dl/2)**2+Math.cos(LAT*r)*Math.cos(la*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(a))};
+const fmtUTC=(t,o={day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})=>new Date(t).toLocaleString('ru-RU',{timeZone:TZ,...o});
+const fmtLoc=s=>s?s.slice(8,10)+'.'+s.slice(5,7)+' '+s.slice(11,16):'—';
+const median=a=>{const s=[...a].sort((x,y)=>x-y),n=s.length;return n?(n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2):null};
+
+// линейный график
+function line(fig,xs,ys,o={}){const s=fig.querySelector('svg'),tip=fig.querySelector('.tip');
+ const draw=()=>{const W=s.clientWidth,H=s.clientHeight,p={l:40,r:12,t:14,b:26};if(!W)return;
+  const v=ys.filter(y=>y!=null);const max=Math.max(o.ref||0,...v)*1.1||1;const n=xs.length;
+  const X=i=>p.l+(W-p.l-p.r)*i/(n-1),Y=y=>p.t+(H-p.t-p.b)*(1-y/max);
+  let g='';for(let k=0;k<=4;k++){const yv=max*k/4;g+=`<line x1="${p.l}" x2="${W-p.r}" y1="${Y(yv)}" y2="${Y(yv)}" stroke="var(--line)"/><text x="${p.l-6}" y="${Y(yv)+4}" text-anchor="end" font-size="11" fill="var(--mute)">${nf(yv)}</text>`}
+  const step=Math.max(1,Math.ceil(n/(W<520?4:8)));for(let i=0;i<n;i+=step)g+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle" font-size="11" fill="var(--mute)">${esc(o.lab(xs[i]))}</text>`;
+  if(o.ref)g+=`<line x1="${p.l}" x2="${W-p.r}" y1="${Y(o.ref)}" y2="${Y(o.ref)}" stroke="var(--red)" stroke-dasharray="5 4"/>`;
+  if(o.now!=null&&o.now>=0)g+=`<line x1="${X(o.now)}" x2="${X(o.now)}" y1="${p.t}" y2="${H-p.b}" stroke="var(--ink)" stroke-opacity=".5"/>`;
+  if(o.bars){const bw=Math.max(1,(W-p.l-p.r)/n-1);ys.forEach((y,i)=>{if(y==null)return;g+=`<rect x="${X(i)-bw/2}" y="${Y(y)}" width="${bw}" height="${H-p.b-Y(y)}" rx="1" fill="${o.color(y)}"/>`})}
+  else{const pts=ys.map((y,i)=>y==null?null:`${X(i)},${Y(y)}`).filter(Boolean);g+=`<path d="M${p.l},${H-p.b} L${pts.join(' L')} L${X(n-1)},${H-p.b}Z" fill="var(--teal)" fill-opacity=".14"/><polyline points="${pts.join(' ')}" fill="none" stroke="var(--teal)" stroke-width="2"/>`}
+  s.innerHTML=g;
+  s.onmousemove=e=>{const b=s.getBoundingClientRect(),i=Math.round((e.clientX-b.left-p.l)/(W-p.l-p.r)*(n-1));if(i<0||i>=n)return;tip.style.display='block';tip.textContent=o.tipf(xs[i],ys[i]);const x=Math.min(Math.max(0,e.clientX-b.left-60),W-150);tip.style.left=x+'px';tip.style.top='4px'};
+  s.onmouseleave=()=>tip.style.display='none'};
+ if(fig._ro)fig._ro.disconnect();fig._ro=new ResizeObserver(draw);fig._ro.observe(s);draw()}
+
+function pano(aqi){const s=$('pano');const draw=()=>{const W=s.clientWidth,H=s.clientHeight;if(!W)return;
+ const ridge=(seed,base,amp,n)=>{let d=`M0,${H}`;for(let i=0;i<=n;i++){const x=W*i/n,y=base-amp*(0.55+0.45*Math.sin(i*1.7+seed)*Math.cos(i*0.6+seed*2));d+=` L${x},${y}`}return d+` L${W},${H}Z`};
+ const far=ridge(1,H*.62,H*.5,14),mid=ridge(4,H*.8,H*.32,10);
+ const op=Math.min(.88,Math.max(0,(aqi||0)/260));
+ const city=[...Array(40)].map((_,i)=>{const w=W/40,h=8+((i*37)%23);return `<rect x="${i*w}" y="${H-h}" width="${w-2}" height="${h}" fill="var(--ink)" opacity=".75"/>`}).join('');
+ s.innerHTML=`<defs><linearGradient id="haze" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#a99a86" stop-opacity="${op}"/><stop offset="1" stop-color="#c8bfae" stop-opacity="${op*.55}"/></linearGradient><clipPath id="snowc"><rect x="0" y="0" width="${W}" height="${H*.34}"/></clipPath></defs>
+ <path d="${far}" style="fill:light-dark(#7e98ab,#2f4b60)"/><path d="${far}" fill="#fff" opacity=".92" clip-path="url(#snowc)"/>
+ <path d="${mid}" style="fill:light-dark(#3e5a6d,#1c3446)"/>${city}<rect x="0" y="0" width="${W}" height="${H}" fill="url(#haze)"/>`};
+ if(s._ro)s._ro.disconnect();s._ro=new ResizeObserver(draw);s._ro.observe(s);draw()}
+
+function render(D,live){
+ const aq=D.aq.current,fc=D.fc;
+ // датчики: последнее показание на датчик, влажность из соседнего датчика на тех же координатах
+ const last={};for(const r of D.sc){const k=r.id;if(!last[k]||r.ts>last[k].ts)last[k]=r}
+ const all=Object.values(last),hum={};for(const r of all)if(r.v.humidity!=null)hum[r.la+','+r.lo]=r.v.humidity;
+ const pm=all.filter(r=>r.v.P2!=null).map(r=>({...r,h:hum[r.la+','+r.lo],d:km(r.la,r.lo)}));pm.sort((a,b)=>a.d-b.d);
+ const ok=pm.filter(r=>r.h==null||r.h<=85);const scMed=median((ok.length?ok:pm).map(r=>r.v.P2));
+ const S=[];
+ if(D.iqair)S.push({n:'IQAir, 6 станций',tag:'снимок вручную',a:D.iqair.aqi,pm:pmAqi(D.iqair.aqi),t:fmtLoc(D.iqair.time)});
+ if(scMed!=null)S.push({n:`Народные датчики (${ok.length||pm.length} шт.)`,tag:live.sc?'живые':'снимок',a:aqiPM(scMed),pm:scMed,t:pm[0]?fmtUTC(pm[0].ts.replace(' ','T')+'Z'):''});
+ S.push({n:'Модель CAMS (Open-Meteo)',tag:live.aq?'живые':'снимок',a:aq.us_aqi,pm:aq.pm2_5,t:fmtLoc(aq.time)});
+ const med=Math.round(median(S.map(x=>x.a))),c=cat(med),lo=Math.min(...S.map(x=>x.a)),hi=Math.max(...S.map(x=>x.a));
+ $('bigAqi').textContent=med;$('bigAqi').style.color=c[2];$('bigCat').textContent=ADV[CATS.indexOf(c)];
+ $('headline').textContent=`Воздух в Бишкеке: ${c[1].toLowerCase()}`;
+ $('bigSub').textContent=`US AQI, медиана по ${S.length} источникам. Разброс от ${lo} до ${hi}: ${hi-lo>60?'источники сильно расходятся, смотрите детали ниже.':'источники в целом согласны.'}`;
+ pano(med);
+ $('srcs').innerHTML=S.map(x=>{const k=cat(x.a);return `<div class="row"><div>${esc(x.n)}<span class="tag">${esc(x.tag)}</span><div class="note">PM2.5 ≈ ${nf(x.pm)} мкг/м³ · ${esc(x.t)}</div></div><div class="bar"><i style="width:${Math.min(100,x.a/3)}%;background:${k[2]}"></i></div><div class="num" style="color:${k[2]}">${x.a}</div></div>`}).join('')+`<p class="note">Шкала полосы: 0–300 AQI. Категория: ${esc(c[1])}.</p>`;
+ const P=[['PM2.5',aq.pm2_5,15],['PM10',aq.pm10,45],['NO₂',aq.nitrogen_dioxide,25],['SO₂',aq.sulphur_dioxide,40],['O₃',aq.ozone,100],['CO',aq.carbon_monoxide,4000],['Пыль',aq.dust,null]];
+ $('pollut').innerHTML=P.map(([n,v,w])=>`<div class="card"><span>${n}</span><b>${nf(v)}<small style="font-size:13px;font-weight:400"> мкг/м³</small></b>${w?`<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,v/w*50)}%;background:${v>w?'var(--red)':'var(--teal)'}"></i></div><span>${nf(v/w*100)}% нормы ВОЗ</span>`:'<span>норма ВОЗ не задана</span>'}</div>`).join('');
+ const ah=D.aq.hourly,nowA=ah.time.indexOf(aq.time.slice(0,13)+':00');
+ line($('pmFig'),ah.time,ah.pm2_5,{ref:15,now:nowA,lab:t=>t.slice(8,10)+'.'+t.slice(5,7),tipf:(t,y)=>`${fmtLoc(t)} — ${nf(y,1)} мкг/м³`});
+ const fh=fc.hourly,bl=fh.boundary_layer_height;
+ line($('blhFig'),fh.time,bl,{bars:true,lab:t=>t.slice(11,16),color:y=>y<200?'var(--red)':'var(--teal)',tipf:(t,y)=>`${fmtLoc(t)} — ${nf(y)} м`});
+ const lowH=bl.filter(y=>y!=null&&y<200).length;
+ $('blhNote').textContent=`Сейчас ${nf(bl[0])} м. Ниже 200 м (красное) дым и выхлопы почти не рассеиваются: так в ближайшие 48 часов будет ${lowH} ч из ${bl.length}. Это прогноз модели, не замер.`;
+ // датчики таблица
+ $('scTab').innerHTML='<thead><tr><th>Датчик</th><th class="r">PM2.5</th><th class="r">PM10</th><th class="r">AQI</th><th class="r">Влажность</th><th class="r">От центра</th><th>Время</th></tr></thead><tbody>'+pm.map(r=>{const a=aqiPM(r.v.P2),bad=r.h!=null&&r.h>85;return `<tr><td>№${esc(r.id)} <span class="note">${esc(r.ty)}</span>${bad?'<span class="tag" style="color:var(--red)">завышено: сырость</span>':''}</td><td class="r">${nf(r.v.P2,1)}</td><td class="r">${nf(r.v.P1,1)}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">${r.h==null?'нет данных':nf(r.h)+'%'}</td><td class="r">${nf(r.d,1)} км</td><td>${esc(fmtUTC(r.ts.replace(' ','T')+'Z',{hour:'2-digit',minute:'2-digit'}))}</td></tr>`}).join('')+'</tbody>';
+ // погода
+ const cu=fc.current,dirs=['С','СВ','В','ЮВ','Ю','ЮЗ','З','СЗ'];
+ $('wNow').innerHTML=[['Сейчас',nf(cu.temperature_2m,1)+'°',WMO[cu.weather_code]||''],['Ощущается',nf(cu.apparent_temperature,1)+'°',''],['Ветер',nf(cu.wind_speed_10m,1)+' м/с',dirs[Math.round(cu.wind_direction_10m/45)%8]],['Влажность',nf(cu.relative_humidity_2m)+'%',''],['Давление',nf(cu.surface_pressure*0.750062)+' мм',nf(cu.surface_pressure)+' гПа'],['Облачность',nf(cu.cloud_cover)+'%','']].map(([a,b,c])=>`<div class="card"><span>${a}</span><b>${b}</b><span>${esc(c)}</span></div>`).join('');
+ const dd=fc.daily;
+ $('wDays').innerHTML='<thead><tr><th>День</th><th>Погода</th><th class="r">Мин</th><th class="r">Макс</th><th class="r">Осадки</th><th class="r">УФ</th></tr></thead><tbody>'+dd.time.map((t,i)=>`<tr><td>${esc(new Date(t+'T12:00:00').toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'}))}</td><td>${esc(WMO[dd.weather_code[i]]||'')}</td><td class="r">${nf(dd.temperature_2m_min[i],1)}°</td><td class="r">${nf(dd.temperature_2m_max[i],1)}°</td><td class="r">${nf(dd.precipitation_sum[i],1)} мм</td><td class="r">${nf(dd.uv_index_max[i],1)}</td></tr>`).join('')+'</tbody>';
+ // землетрясения
+ const Q=[];for(const e of D.emsc)Q.push({m:e.m,t:new Date(e.t).getTime(),la:e.c[1],lo:e.c[0],dep:Math.abs(e.c[2]),p:REG[e.p]||e.p,src:'EMSC',u:'https://www.seismicportal.eu/eventdetails.html?unid='+encodeURIComponent(e.id)});
+ for(const e of D.usgs){const t=+e.t,la=e.c[1],lo=e.c[0];const dup=Q.find(q=>Math.abs(q.t-t)<90e3&&Math.abs(q.la-la)<1&&Math.abs(q.lo-lo)<1);if(dup){dup.src='EMSC + USGS';dup.u=e.u;dup.m=Math.max(dup.m,e.m)}else Q.push({m:e.m,t,la,lo,dep:e.c[2],p:e.p,src:'USGS',u:e.u})}
+ for(const q of Q)q.d=km(q.la,q.lo);const QQ=Q.filter(q=>q.d<=500).sort((a,b)=>b.t-a.t);
+ const strong=QQ.reduce((a,b)=>!a||b.m>a.m?b:a,null);
+ $('qHead').textContent=QQ.length?`Землетрясения за 30 дней: ${QQ.length}, сильнейшее — M${nf(strong.m,1)} в ${nf(strong.d)} км`:'Землетрясений M2,5+ в радиусе 500 км за 30 дней нет';
+ $('qTab').innerHTML='<thead><tr><th>Время</th><th class="r">M</th><th>Где</th><th class="r">До Бишкека</th><th class="r">Глубина</th><th>Источник</th></tr></thead><tbody>'+QQ.map(q=>`<tr><td>${esc(fmtUTC(q.t))}</td><td class="r" style="font-weight:700">${nf(q.m,1)}</td><td>${esc(q.p)}</td><td class="r">${nf(q.d)} км</td><td class="r">${nf(q.dep)} км</td><td>${/^https:\/\//.test(q.u)?`<a href="${esc(q.u)}">${esc(q.src)}</a>`:esc(q.src)}</td></tr>`).join('')+'</tbody>';
+ const qs=$('qFig').querySelector('svg'),qt=$('qFig').querySelector('.tip');
+ const qdraw=()=>{const W=qs.clientWidth,H=qs.clientHeight;if(!W)return;const R=Math.min(W,H)/2-14,cx=W/2,cy=H/2,k=R/500;
+  let g=[100,250,500].map(r=>`<circle cx="${cx}" cy="${cy}" r="${r*k}" fill="none" stroke="var(--line)"/><text x="${cx+4}" y="${cy-r*k+13}" font-size="11" fill="var(--mute)">${r} км</text>`).join('');
+  const pos=q=>{const dx=(q.lo-LON)*111.32*Math.cos(LAT*Math.PI/180),dy=(q.la-LAT)*110.57;return[cx+dx*k,cy-dy*k]};
+  g+=QQ.map((q,i)=>{const[x,y]=pos(q);return `<circle data-i="${i}" cx="${x}" cy="${y}" r="${3+(q.m-2.5)*4}" fill="var(--red)" fill-opacity=".45" stroke="var(--red)"/>`}).join('');
+  g+=`<circle cx="${cx}" cy="${cy}" r="5" fill="var(--ink)"/><text x="${cx+8}" y="${cy+4}" font-size="13" font-weight="700" fill="var(--ink)">Бишкек</text><text x="${cx}" y="16" text-anchor="middle" font-size="11" fill="var(--mute)">север ↑</text>`;
+  qs.innerHTML=g;qs.onmousemove=e=>{const i=e.target.dataset?.i;if(i==null){qt.style.display='none';return}const q=QQ[i],b=qs.getBoundingClientRect();qt.textContent=`M${nf(q.m,1)} · ${q.p} · ${fmtUTC(q.t)}`;qt.style.display='block';qt.style.left=Math.min(e.clientX-b.left+8,W-220)+'px';qt.style.top=(e.clientY-b.top+8)+'px'};qs.onmouseleave=()=>qt.style.display='none'};
+ const qfig=$('qFig');if(qfig._ro)qfig._ro.disconnect();qfig._ro=new ResizeObserver(qdraw);qfig._ro.observe(qs);qdraw();
+ // река
+ const fl=D.fl,tod=new Date().toLocaleDateString('sv-SE',{timeZone:TZ});
+ line($('flFig'),fl.time,fl.river_discharge,{now:fl.time.indexOf(tod),lab:t=>t.slice(8,10)+'.'+t.slice(5,7),tipf:(t,y)=>`${t.slice(8,10)}.${t.slice(5,7)} — ${nf(y,2)} м³/с`});
+ $('sun').innerHTML=[['Восход',dd.sunrise[0].slice(11,16),''],['Закат',dd.sunset[0].slice(11,16),''],['УФ-индекс сегодня',nf(dd.uv_index_max[0],1),dd.uv_index_max[0]<3?'низкий':dd.uv_index_max[0]<6?'умеренный':'высокий']].map(([a,b,c])=>`<div class="card"><span>${a}</span><b>${b}</b><span>${c}</span></div>`).join('');
+ // статус
+ const n=Object.values(live).filter(Boolean).length,tot=Object.keys(live).length;
+ $('dot').className='dot'+(n?' live':'');
+ $('stat').textContent=n===tot?`Живые данные, обновлено ${new Date().toLocaleTimeString('ru-RU',{timeZone:TZ,hour:'2-digit',minute:'2-digit'})} по Бишкеку`:n?`Живые данные из ${n} источников из ${tot}, остальные из снимка от ${fmtUTC(SNAP.t)}`:`Снимок данных от ${fmtUTC(SNAP.t)} по Бишкеку`;
+ $('foot').textContent=n?'Страница обновляется сама каждые 10 минут, пока открыта.':'Здесь страница не может сама ходить в интернет, поэтому показан снимок. Откройте файл bishkek-eco.html у себя в браузере — там данные будут живыми и будут обновляться каждые 10 минут.';
+}
+
+async function load(){
+ $('stat').textContent='Загружаю данные…';
+ const keys=Object.keys(URLS),res=await Promise.allSettled(keys.map(k=>get(URLS[k]())));
+ const D={iqair:SNAP.iqair},live={};
+ keys.forEach((k,i)=>{let v=null;if(res[i].status==='fulfilled'){try{v=NORM[k](res[i].value)}catch(e){v=null}}live[k]=!!v;D[k]=v||SNAP[k]});
+ try{render(D,live)}catch(e){$('stat').textContent='Ошибка отображения: '+e.message}
+ return Object.values(live).some(Boolean)}
+$('refresh').addEventListener('click',load);
+load().then(ok=>{if(ok)setInterval(load,10*60*1000)});
+}
+</script>
+</body>
+</html>
