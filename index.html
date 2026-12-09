@@ -123,7 +123,7 @@ html{scroll-padding-top:60px}
 <section class="band" id="compare"><div class="wrap">
   <h2>Сравнение</h2>
   <div class="two">
-    <div><h3>Бишкек среди других городов</h3><p class="note" id="citySub"></p><div class="scroll"><table id="cities"></table></div><p class="note">«Измерено» — US AQI по PM2.5 со станций: для Бишкека — то же значение, что вверху страницы, для остальных городов — медиана по станциям WAQI в радиусе около 15 км от центра. «Модель» — расчёт CAMS, одинаковый для всех городов; он сглаживает городской смог и обычно занижает его, поэтому для Бишкека модель показывает меньше, чем приборы.</p></div>
+    <div><h3>Бишкек среди других городов</h3><p class="note" id="citySub"></p><div class="scroll"><table id="cities"></table></div><p class="note">«Измерено» — US AQI по PM2.5 со станций: для Бишкека — то же значение, что вверху страницы, для остальных городов — медиана по станциям WAQI в радиусе около 15 км от центра. Прочерк означает, что в городе сейчас нет работающих датчиков PM2.5 в сети WAQI (так сейчас в Алматы и Астане: тамошние станции посольств США передают только угарный газ). «Модель» — расчёт CAMS, одинаковый для всех городов; он сглаживает городской смог и обычно занижает его, поэтому для Бишкека модель показывает меньше, чем приборы.</p></div>
     <div><h3 id="winHead">Нынешняя зима и прошлые</h3><div class="fig chart" id="winFig"><svg></svg><div class="tip"></div></div><div class="scroll"><table id="winTab"></table></div><p class="note">Среднесуточный PM2.5 по модели CAMS, с 1 декабря по 28 февраля.</p></div>
   </div>
 </div></section>
@@ -340,7 +340,7 @@ function render(D,live){
  section('compare',()=>{const C=(D.cities||[]).filter(x=>x.a!=null).sort((a,b)=>b.a-a.a);
   const WC=X.waqi_cities||{};for(const x of C){const w=x.slug?WC[x.slug]:null;x.m=x.n==='Бишкек'?med:(w&&w.aqi!=null?+w.aqi:null);x.st=x.n==='Бишкек'?'медиана измерений':(w&&w.n?`станций: ${w.n} — ${w.station}`:'')}
   C.sort((a,b)=>(b.m??b.a)-(a.m??a.a));const hasM=C.some(x=>x.n!=='Бишкек'&&x.m!=null);
-  $('citySub').textContent=hasM?'Сортировка — по измеренному индексу.':'Измерения по другим городам появятся, когда будет добавлен ключ WAQI; пока для них показана только модель.';
+  $('citySub').textContent=hasM?'Сортировка — по измеренному индексу; наведите курсор на город, чтобы увидеть станции.':'Измерения по другим городам появятся, когда будет добавлен ключ WAQI; пока для них показана только модель.';
   const cell=v=>{if(v==null)return '<td class="r note">—</td>';const k=cat(v);return `<td><div style="display:grid;grid-template-columns:minmax(0,1fr) 3em;gap:8px;align-items:center"><div class="bar"><i style="width:${Math.min(100,v/3)}%;background:${k[2]}"></i></div><span class="num" style="color:${k[2]}">${v}</span></div></td>`};
   $('cities').innerHTML=C.length?'<thead><tr><th>Город</th><th>Измерено</th><th>Модель</th></tr></thead><tbody>'+C.map(x=>`<tr><td${x.n==='Бишкек'?' style="font-weight:700"':''} title="${esc(x.st)}">${esc(x.n)}</td>${cell(x.m)}${cell(x.a)}</tr>`).join('')+'</tbody>':'<tr><td class="empty">Нет данных.</td></tr>';
   const W=X.winters||[];if(!W.length){$('winTab').innerHTML='<tr><td class="empty">История прошлых зим появится после первого запуска сборщика данных.</td></tr>';chart($('winFig'),[],[{ys:[]}],{});return}
