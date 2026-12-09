@@ -41,6 +41,25 @@ def waqi():
     return [{"la": s["lat"], "lo": s["lon"], "aqi": s["aqi"], "name": s["station"]["name"], "ts": s["station"]["time"], "uid": s["uid"]} for s in d["data"]]
 
 
+WAQI_CITIES = ["almaty", "tashkent", "dushanbe", "astana", "moscow", "ulaanbaatar", "beijing", "delhi", "istanbul", "berlin"]
+
+
+def waqi_cities():
+    """Измеренный индекс по PM2.5 в других городах (станции WAQI). Берём только подындекс PM2.5:
+    общий индекс станции может считаться по одному CO, если датчик частиц молчит."""
+    tok = os.environ.get("WAQI_TOKEN")
+    if not tok:
+        return None
+    out = {}
+    for c in WAQI_CITIES:
+        d = safe(f"waqi {c}", lambda: get(f"https://api.waqi.info/feed/{c}/?token={tok}"))
+        if not d or d.get("status") != "ok":
+            continue
+        pm = (d["data"].get("iaqi") or {}).get("pm25", {}).get("v")
+        out[c] = {"aqi": pm, "station": d["data"]["city"]["name"], "ts": d["data"]["time"].get("iso")}
+    return out
+
+
 def openaq():
     key = os.environ.get("OPENAQ_KEY")
     if not key:
@@ -97,7 +116,7 @@ def winters():
 
 
 data = {"t": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "iqair": safe("iqair", iqair), "waqi": safe("waqi", waqi), "openaq": safe("openaq", openaq),
+        "iqair": safe("iqair", iqair), "waqi": safe("waqi", waqi), "waqi_cities": safe("waqi_cities", waqi_cities), "openaq": safe("openaq", openaq),
         "safecast": safe("safecast", safecast), "winters": safe("winters", winters)}
 with open(OUT, "w", encoding="utf-8") as f:
     json.dump(data, f, ensure_ascii=False, separators=(",", ":"))

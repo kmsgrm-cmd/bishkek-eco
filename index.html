@@ -123,7 +123,7 @@ html{scroll-padding-top:60px}
 <section class="band" id="compare"><div class="wrap">
   <h2>Сравнение</h2>
   <div class="two">
-    <div><h3>Бишкек среди других городов</h3><div class="srcs" id="cities"></div><p class="note">US AQI по модели CAMS. Модель одна для всех городов, поэтому сравнение корректно, хотя её значения обычно ниже показаний датчиков.</p></div>
+    <div><h3>Бишкек среди других городов</h3><p class="note" id="citySub"></p><div class="scroll"><table id="cities"></table></div><p class="note">«Измерено» — US AQI по PM2.5 со станций: для Бишкека — медиана измерений IQAir, станций и дворовых датчиков, для остальных городов — станции WAQI. «Модель» — расчёт CAMS, одинаковый для всех городов; он сглаживает городской смог и обычно занижает его, поэтому для Бишкека модель показывает меньше, чем приборы.</p></div>
     <div><h3 id="winHead">Нынешняя зима и прошлые</h3><div class="fig chart" id="winFig"><svg></svg><div class="tip"></div></div><div class="scroll"><table id="winTab"></table></div><p class="note">Среднесуточный PM2.5 по модели CAMS, с 1 декабря по 28 февраля.</p></div>
   </div>
 </div></section>
@@ -179,7 +179,7 @@ const LAT=42.87,LON=74.59,TZ='Asia/Bishkek';
 const nf=(v,d=0)=>v==null||isNaN(v)?'—':Number(v).toLocaleString('ru-RU',{maximumFractionDigits:d,minimumFractionDigits:d});
 const startDate=()=>new Date(Date.now()-30*864e5).toISOString().slice(0,10);
 const nowLocal=()=>new Date().toLocaleString('sv-SE',{timeZone:TZ}).slice(0,13).replace(' ','T')+':00';
-const CITIES=[['Бишкек',42.87,74.59],['Алматы',43.24,76.89],['Ташкент',41.31,69.28],['Душанбе',38.56,68.79],['Астана',51.17,71.45],['Москва',55.76,37.62],['Улан-Батор',47.89,106.91],['Пекин',39.9,116.4],['Дели',28.61,77.21],['Стамбул',41.01,28.98],['Берлин',52.52,13.4]];
+const CITIES=[['Бишкек',42.87,74.59,null],['Алматы',43.24,76.89,'almaty'],['Ташкент',41.31,69.28,'tashkent'],['Душанбе',38.56,68.79,'dushanbe'],['Астана',51.17,71.45,'astana'],['Москва',55.76,37.62,'moscow'],['Улан-Батор',47.89,106.91,'ulaanbaatar'],['Пекин',39.9,116.4,'beijing'],['Дели',28.61,77.21,'delhi'],['Стамбул',41.01,28.98,'istanbul'],['Берлин',52.52,13.4,'berlin']];
 const URLS={
  fc:()=>'https://api.open-meteo.com/v1/forecast?latitude=42.87&longitude=74.59&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure,cloud_cover&hourly=temperature_2m,wind_speed_10m,boundary_layer_height&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,uv_index_max,sunrise,sunset&timezone=Asia%2FBishkek&past_days=7&forecast_days=7&wind_speed_unit=ms',
  aq:()=>'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=42.87&longitude=74.59&current=us_aqi,european_aqi,pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide,dust,uv_index&hourly=pm2_5,pm10&past_days=7&forecast_days=3&timezone=Asia%2FBishkek',
@@ -192,7 +192,7 @@ const URLS={
 const NORM={
  fc:r=>({current:r.current,hourly:r.hourly,daily:r.daily}),
  aq:r=>({current:r.current,hourly:r.hourly}),
- cities:r=>(Array.isArray(r)?r:[r]).map((x,i)=>({n:CITIES[i][0],a:x.current.us_aqi,pm:x.current.pm2_5})),
+ cities:r=>(Array.isArray(r)?r:[r]).map((x,i)=>({n:CITIES[i][0],slug:CITIES[i][3],a:x.current.us_aqi,pm:x.current.pm2_5})),
  ext:r=>r,
  usgs:r=>r.features.map(f=>({m:f.properties.mag,p:f.properties.place,t:f.properties.time,c:f.geometry.coordinates,u:f.properties.url})),
  emsc:r=>r.features.map(f=>({m:f.properties.mag,p:f.properties.flynn_region,t:f.properties.time,c:[f.properties.lon,f.properties.lat,f.properties.depth],id:f.id})),
@@ -292,7 +292,7 @@ function render(D,live){
  if(iq)S.push({n:'IQAir, общегородской индекс',tag:X.iqair?'обновляется раз в 30 мин':'архивный снимок',a:iq.aqi,pm:pmAqi(iq.aqi),t:iq.ts?fmtUTC(iq.ts):fmtLoc(iq.snap)});
  if(oaqMed!=null)S.push({n:`Станции OpenAQ: ${oaq.length}`,tag:'обновляется раз в 30 мин',a:aqiPM(oaqMed),pm:oaqMed,t:fmtUTC(oaq[0].v.pm25.ts)});
  if(scMed!=null)S.push({n:`Дворовые датчики: ${ok.length||pm.length}`,tag:live.sc?'в реальном времени':'архивный снимок',a:aqiPM(scMed),pm:scMed,t:pm[0]?fmtUTC(scTime(pm[0].ts)):''});
- S.push({n:'Модель CAMS (Open-Meteo)',tag:live.aq?'в реальном времени':'архивный снимок',a:aq.us_aqi,pm:aq.pm2_5,t:fmtLoc(aq.time)});
+ S.push({model:true,n:'Модель CAMS (Open-Meteo)',tag:live.aq?'в реальном времени':'архивный снимок',a:aq.us_aqi,pm:aq.pm2_5,t:fmtLoc(aq.time)});
  const med=Math.round(median(S.map(x=>x.a))),c=cat(med),lo=Math.min(...S.map(x=>x.a)),hi=Math.max(...S.map(x=>x.a));
  section('air',()=>{
   $('bigAqi').textContent=med;$('bigAqi').style.color=c[2];
@@ -338,7 +338,11 @@ function render(D,live){
   if(w!=null&&b!=null)$('trendSub').textContent=`Сейчас ветер ${nf(w,1)} м/с, слой перемешивания — ${nf(b)} м: ${w<2&&b<300?'дыму почти некуда уходить, и смог накапливается.':w>=4||b>800?'воздух хорошо перемешивается, и смог рассеивается.':'смог рассеивается слабо.'} Смог накапливается в безветрие при низком слое перемешивания.`});
  // сравнение
  section('compare',()=>{const C=(D.cities||[]).filter(x=>x.a!=null).sort((a,b)=>b.a-a.a);
-  $('cities').innerHTML=C.length?C.map(x=>{const k=cat(x.a);return `<div class="row"><div${x.n==='Бишкек'?' style="font-weight:700"':''}>${esc(x.n)}</div><div class="bar"><i style="width:${Math.min(100,x.a/3)}%;background:${k[2]}"></i></div><div class="num" style="color:${k[2]}">${x.a}</div></div>`}).join(''):'<p class="empty">Нет данных.</p>';
+  const WC=X.waqi_cities||{};for(const x of C){const w=x.slug?WC[x.slug]:null;x.m=x.n==='Бишкек'?Math.round(median(S.filter(s=>!s.model).map(s=>s.a))):(w&&w.aqi!=null?+w.aqi:null);x.st=x.n==='Бишкек'?'медиана измерений':(w?w.station:'')}
+  C.sort((a,b)=>(b.m??b.a)-(a.m??a.a));const hasM=C.some(x=>x.n!=='Бишкек'&&x.m!=null);
+  $('citySub').textContent=hasM?'Сортировка — по измеренному индексу.':'Измерения по другим городам появятся, когда будет добавлен ключ WAQI; пока для них показана только модель.';
+  const cell=v=>{if(v==null)return '<td class="r note">—</td>';const k=cat(v);return `<td><div style="display:grid;grid-template-columns:minmax(0,1fr) 3em;gap:8px;align-items:center"><div class="bar"><i style="width:${Math.min(100,v/3)}%;background:${k[2]}"></i></div><span class="num" style="color:${k[2]}">${v}</span></div></td>`};
+  $('cities').innerHTML=C.length?'<thead><tr><th>Город</th><th>Измерено</th><th>Модель</th></tr></thead><tbody>'+C.map(x=>`<tr><td${x.n==='Бишкек'?' style="font-weight:700"':''} title="${esc(x.st)}">${esc(x.n)}</td>${cell(x.m)}${cell(x.a)}</tr>`).join('')+'</tbody>':'<tr><td class="empty">Нет данных.</td></tr>';
   const W=X.winters||[];if(!W.length){$('winTab').innerHTML='<tr><td class="empty">История прошлых зим появится после первого запуска сборщика данных.</td></tr>';chart($('winFig'),[],[{ys:[]}],{});return}
   const n=Math.max(...W.map(w=>w.daily.length)),xs=[...Array(n)].map((_,i)=>i);const curW=W[W.length-1];
   const pal=['#9fb3c1','#7f97a8','#5f7b8f','#3e5f76','#2a4a60'];
