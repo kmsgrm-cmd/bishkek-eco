@@ -129,8 +129,38 @@ def winters():
     return res
 
 
+
+def sensors():
+    """Дворовые датчики sensor.community: средние за час и за сутки (сеть сама считает скользящие средние).
+    Мгновенные показания дешёвых датчиков шумят, поэтому на странице и в расчётах используются только средние."""
+    def area(url):
+        out = {}
+        for s in get(url, timeout=90):
+            la, lo = float(s["location"]["latitude"]), float(s["location"]["longitude"])
+            if abs(la - LAT) > 0.12 or abs(lo - LON) > 0.15:
+                continue
+            out[s["sensor"]["id"]] = {"ty": s["sensor"]["sensor_type"]["name"], "la": la, "lo": lo, "ts": s["timestamp"],
+                                      "v": {v["value_type"]: float(v["value"]) for v in s["sensordatavalues"]}}
+        return out
+    h1 = area("https://data.sensor.community/static/v2/data.1h.json")
+    h24 = safe("sensors 24h", lambda: area("https://data.sensor.community/static/v2/data.24h.json")) or {}
+    def hum(src, la, lo):
+        for s in src.values():
+            if s["la"] == la and s["lo"] == lo and "humidity" in s["v"]:
+                return s["v"]["humidity"]
+    res = []
+    for sid, s in h1.items():
+        if "P2" not in s["v"]:
+            continue
+        d = h24.get(sid)
+        res.append({"id": sid, "la": s["la"], "lo": s["lo"], "ts": s["ts"], "pm25": s["v"]["P2"], "pm10": s["v"].get("P1"),
+                    "hum": hum(h1, s["la"], s["lo"]), "pm25_24h": d["v"].get("P2") if d else None,
+                    "hum_24h": hum(h24, s["la"], s["lo"]) if d else None})
+    return res
+
+
 data = {"t": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "iqair": safe("iqair", iqair), "waqi": safe("waqi", waqi), "waqi_cities": safe("waqi_cities", waqi_cities), "openaq": safe("openaq", openaq),
+        "sensors": safe("sensors", sensors), "iqair": safe("iqair", iqair), "waqi": safe("waqi", waqi), "waqi_cities": safe("waqi_cities", waqi_cities), "openaq": safe("openaq", openaq),
         "safecast": safe("safecast", safecast), "winters": safe("winters", winters)}
 with open(OUT, "w", encoding="utf-8") as f:
     json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
