@@ -66,6 +66,7 @@ def openaq():
         return None
     h = {"X-API-Key": key}
     locs = get(f"https://api.openaq.org/v3/locations?coordinates={LAT},{LON}&radius=25000&limit=100", h)["results"]
+    print(f"[openaq] локаций в 25 км: {len(locs)}; " + "; ".join(f"{l.get('name')} ({(l.get('datetimeLast') or {}).get('utc')})" for l in locs), file=sys.stderr)
     cutoff = datetime.now(timezone.utc) - timedelta(days=3)
     out = []
     for loc in locs:
