@@ -385,7 +385,7 @@ function render(D,live){
   $('bigAqi').textContent=med;$('bigAqi').style.color=c[2];
   $('headline').textContent=HEAD[CATS.indexOf(c)];
   $('bigCat').textContent=`Уровень: ${c[1].toLowerCase()}`;
-  $('bigSub').textContent=`US AQI — медиана измерений по ${MS.length} ${plural(MS.length,'источнику','источникам','источникам')}${MS.length>1?` (от ${lo} до ${hi})`:''}. ${AVG?' Используются средние за час, цифра пересчитывается раз в 30 минут.':''} Модель CAMS, которая обычно занижает городской смог, даёт ${aq.us_aqi}.`;
+  $('bigSub').textContent=`US AQI — медиана измерений по ${MS.length} ${plural(MS.length,'источнику','источникам','источникам')}${MS.length>1?` (от ${lo} до ${hi})`:''}.${AVG?' Используются средние за час, цифра пересчитывается раз в 30 минут.':''} Модель CAMS, которая обычно занижает городской смог, даёт ${aq.us_aqi}.`;
   pano(med);
   $('srcs').innerHTML=S.map(x=>{const k=cat(x.a);return `<div class="row"><div>${esc(x.n)}<span class="tag">${esc(x.tag)}</span><div class="note">PM2.5 около ${nf(x.pm)} мкг/м³ · ${esc(x.t)}</div></div><div class="bar"><i style="width:${Math.min(100,x.a/3)}%;background:${k[2]}"></i></div><div class="num" style="color:${k[2]}">${x.a}</div></div>`}).join('')+`<p class="note">Шкала полос — от 0 до 300 AQI.</p>`;
   const P=[['PM2.5',aq.pm2_5,15],['PM10',aq.pm10,45],['NO₂',aq.nitrogen_dioxide,25],['SO₂',aq.sulphur_dioxide,40],['O₃',aq.ozone,100],['CO',aq.carbon_monoxide,4000],['Пыль',aq.dust,null]];
