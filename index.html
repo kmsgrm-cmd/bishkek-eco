@@ -108,8 +108,9 @@ html{scroll-padding-top:60px}
   <div class="grid" id="pollut"></div>
   <p class="note">Доля от суточной нормы ВОЗ 2021 года (для озона — от восьмичасовой). Источник — модель CAMS через Open-Meteo, шаг сетки около 10 км.</p>
   <h3>Датчики и станции</h3>
-  <p class="note">При влажности выше 85% датчик принимает капли воды за пыль и сильно завышает показания; такие строки отмечены.</p>
+  <p class="note">Показаны только исправные датчики. Не показываются датчики, которые при влажности выше 85% принимают капли воды за пыль, и датчики, чьи показания втрое выше остальных.</p>
   <div class="scroll"><table class="stack" id="scTab"></table></div>
+  <p class="note" id="scHidden"></p>
 </div></section>
 
 <section class="band" id="forecast"><div class="wrap">
@@ -397,9 +398,10 @@ function render(D,live){
   $('srcs').innerHTML=S.map(x=>{const k=cat(x.a);return `<div class="row"><div>${esc(x.n)}<span class="tag">${esc(x.tag)}</span><div class="note">PM2.5 около ${nf(x.pm)} мкг/м³ · ${esc(x.t)}</div></div><div class="bar"><i style="width:${Math.min(100,x.a/3)}%;background:${k[2]}"></i></div><div class="num" style="color:${k[2]}">${x.a}</div></div>`}).join('')+`<p class="note">Шкала полос — от 0 до 300 AQI.</p>`;
   const P=[['PM2.5',aq.pm2_5,15],['PM10',aq.pm10,45],['NO₂',aq.nitrogen_dioxide,25],['SO₂',aq.sulphur_dioxide,40],['O₃',aq.ozone,100],['CO',aq.carbon_monoxide,4000],['Пыль',aq.dust,null]];
   $('pollut').innerHTML=P.map(([n,v,w])=>`<div class="card"><span>${n}</span><b>${nf(v)}<small style="font-size:13px;font-weight:400"> мкг/м³</small></b>${w?`<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,v/w*50)}%;background:${v>w?'var(--red)':'var(--teal)'}"></i></div><span>${nf(v/w*100)}% нормы ВОЗ</span>`:'<span>норма ВОЗ не установлена</span>'}</div>`).join('');
-  const rows=pm.map(r=>{const a=aqiPM(r.v.P2),bad=r.why;return `<tr><td>${esc(r.st||'Датчик № '+r.id)} <span class="note">sensor.community</span>${bad?`<span class="tag" style="color:var(--red)">${esc(bad)}</span>`:''}</td><td class="r">${nf(r.v.P2,1)}</td><td class="r">${nf(r.v.P1,1)}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">${r.h==null?'—':nf(r.h)+'%'}</td><td class="r">${nf(r.d,1)} км</td><td>${esc(fmtUTC(scTime(r.ts),{hour:'2-digit',minute:'2-digit'}))}</td></tr>`})
+  const hid=pm.filter(r=>r.why);const rows=ok.map(r=>{const a=aqiPM(r.v.P2),bad=r.why;return `<tr><td>${esc(r.st||'Датчик № '+r.id)} <span class="note">sensor.community</span>${bad?`<span class="tag" style="color:var(--red)">${esc(bad)}</span>`:''}</td><td class="r">${nf(r.v.P2,1)}</td><td class="r">${nf(r.v.P1,1)}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">${r.h==null?'—':nf(r.h)+'%'}</td><td class="r">${nf(r.d,1)} км</td><td>${esc(fmtUTC(scTime(r.ts),{hour:'2-digit',minute:'2-digit'}))}</td></tr>`})
    .concat(oaq.map(s=>{const a=aqiPM(s.v.pm25.v);return `<tr><td>${esc(s.name||'Станция')} <span class="note">OpenAQ${s.prov?' · '+esc(s.prov):''}</span></td><td class="r">${nf(s.v.pm25.v,1)}</td><td class="r">${s.v.pm10?nf(s.v.pm10.v,1):'—'}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">—</td><td class="r">${s.la!=null?nf(km(s.la,s.lo),1)+' км':'—'}</td><td>${esc(fmtUTC(s.v.pm25.ts))}</td></tr>`}));
-  $('scTab').innerHTML='<thead><tr><th>Место</th><th class="r">PM2.5'+(AVG?' за час':'')+'</th><th class="r">PM10</th><th class="r">AQI</th><th class="r">Влажность</th><th class="r">От центра</th><th>Время</th></tr></thead><tbody>'+rows.join('')+'</tbody>'});
+  $('scTab').innerHTML='<thead><tr><th>Место</th><th class="r">PM2.5'+(AVG?' за час':'')+'</th><th class="r">PM10</th><th class="r">AQI</th><th class="r">Влажность</th><th class="r">От центра</th><th>Время</th></tr></thead><tbody>'+rows.join('')+'</tbody>';
+  $('scHidden').textContent=hid.length?`Скрыто ${hid.length} ${plural(hid.length,'датчик','датчика','датчиков')} с недостоверными показаниями: ${hid.map(r=>(r.st||'№ '+r.id)+' — '+(r.why.startsWith('исключён')?'постоянно завышает показания':'сбит высокой влажностью')).join('; ')}. Они не участвуют ни в расчётах, ни на карте.`:''});
  // советы
  section('advice',()=>{if(NOMEAS){$('advSub').textContent='Нет свежих измерений, поэтому советы на сегодня не показаны. Общие рекомендации — в разделе «Что делать».';$('adv').innerHTML='';return}const L=lvl(med),aH=D.aq.hourly,fH=fc.hourly,nowS=nowLocal();
   const ia=aH.time.indexOf(nowS),iw=fH.time.indexOf(nowS);
@@ -451,7 +453,7 @@ function render(D,live){
   $('qHead').textContent=!live.usgs&&!live.emsc?'Каталоги землетрясений сейчас не отвечают':QQ.length?`За 30 дней — ${QQ.length} ${plural(QQ.length,'землетрясение','землетрясения','землетрясений')}; сильнейшее (магнитуда ${nf(strong.m,1)}) произошло в ${nf(strong.d)} км от города`:'За 30 дней землетрясений магнитудой от 2,5 в радиусе 500 км не было';
   $('qTab').innerHTML='<thead><tr><th>Время</th><th class="r">Магнитуда</th><th>Где</th><th class="r">До Бишкека</th><th class="r">Глубина</th><th>Источник</th></tr></thead><tbody>'+QQ.map(q=>`<tr><td>${esc(fmtUTC(q.t))}</td><td class="r" style="font-weight:700">${nf(q.m,1)}</td><td>${esc(q.p)}</td><td class="r">${nf(q.d)} км</td><td class="r">${nf(q.dep)} км</td><td>${/^https:\/\//.test(q.u)?`<a href="${esc(q.u)}">${esc(q.src)}</a>`:esc(q.src)}</td></tr>`).join('')+'</tbody>'});
  // карта
- section('map',()=>{const pts=pm.map(r=>{const a=aqiPM(r.v.P2),bad=!!r.why;return{la:r.la,lo:r.lo,aqi:a,kind:'sensor',bad,name:r.st||'Датчик № '+r.id,text:`AQI ${a} · PM2.5 ${nf(r.v.P2,1)} мкг/м³${bad?' · '+r.why:''}`}});
+ section('map',()=>{const pts=ok.map(r=>{const a=aqiPM(r.v.P2),bad=!!r.why;return{la:r.la,lo:r.lo,aqi:a,kind:'sensor',bad,name:r.st||'Датчик № '+r.id,text:`AQI ${a} · PM2.5 ${nf(r.v.P2,1)} мкг/м³${bad?' · '+r.why:''}`}});
   for(const s of oaq)pts.push({la:s.la,lo:s.lo,aqi:aqiPM(s.v.pm25.v),kind:'station',name:s.name||'Станция OpenAQ',text:`AQI ${aqiPM(s.v.pm25.v)} · PM2.5 ${nf(s.v.pm25.v,1)} · OpenAQ`});
   if(iq)pts.push({la:42.8276,lo:74.5838,aqi:iq.aqi,kind:'city',name:'IQAir: общегородской индекс',text:`AQI ${iq.aqi}`});
   buildMap(pts,QQ,D.osm)});
