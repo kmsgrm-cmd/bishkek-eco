@@ -136,7 +136,7 @@ html{scroll-padding-top:60px}
   <p class="note">Пунктир на графике PM2.5 — суточная норма ВОЗ (15 мкг/м³). Красные столбцы — слой ниже 200 м, в котором смог застаивается. Вертикальная линия — текущий момент, правее неё — прогноз.</p>
   <h3 id="profHead">Типичный суточный ход смога</h3>
   <div class="fig chart" id="profFig"><svg></svg><div class="tip"></div></div>
-  <p class="note" id="profNote">Средний PM2.5 по часам суток за последние две недели: дворовые датчики (без часов с влажностью выше 85%) и модель CAMS.</p>
+  <p class="note" id="profNote">Средний PM2.5 по часам суток за последнюю неделю: дворовые датчики (без часов с влажностью выше 85%) и модель CAMS.</p>
 </div></section>
 
 <section class="band alt" id="space"><div class="wrap">
@@ -250,6 +250,7 @@ const URLS={
  aq:()=>'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=42.87&longitude=74.59&current=us_aqi,european_aqi,pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide,dust,uv_index&hourly=pm2_5,pm10&past_days=7&forecast_days=4&timezone=Asia%2FBishkek',
  cities:()=>`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${CITIES.map(c=>c[1]).join(',')}&longitude=${CITIES.map(c=>c[2]).join(',')}&current=us_aqi,pm2_5`,
  osm:()=>'osm.json',
+ prof:()=>'profile.json',
  ext:()=>'https://raw.githubusercontent.com/kmsgrm-cmd/bishkek-eco/data/data.json?t='+Math.floor(Date.now()/3e5),
  usgs:()=>'https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude=42.87&longitude=74.59&maxradiuskm=500&minmagnitude=2.5&orderby=time&limit=200&starttime='+startDate(),
  emsc:()=>'https://www.seismicportal.eu/fdsnws/event/1/query?format=json&lat=42.87&lon=74.59&maxradius=4.5&minmag=2.5&limit=200&orderby=time&start='+startDate(),
@@ -261,6 +262,7 @@ const NORM={
  cities:r=>(Array.isArray(r)?r:[r]).map((x,i)=>({n:CITIES[i][0],slug:CITIES[i][3],a:x.current.us_aqi,pm:x.current.pm2_5})),
  ext:r=>r,
  osm:r=>r,
+ prof:r=>r,
  usgs:r=>r.features.map(f=>({m:f.properties.mag,p:f.properties.place,t:f.properties.time,c:f.geometry.coordinates,u:f.properties.url})),
  emsc:r=>r.features.map(f=>({m:f.properties.mag,p:f.properties.flynn_region,t:f.properties.time,c:[f.properties.lon,f.properties.lat,f.properties.depth],id:f.id})),
  sc:r=>r.map(s=>({id:s.sensor.id,ty:s.sensor.sensor_type.name,la:+s.location.latitude,lo:+s.location.longitude,ts:s.timestamp,v:Object.fromEntries(s.sensordatavalues.map(v=>[v.value_type,+v.value]))})),
@@ -419,7 +421,7 @@ function render(D,live){
   $('fcst').innerHTML=cards.length?cards.join(''):'<p class="empty">Нет данных прогноза.</p>';
   $('fcstNote').textContent=`Ожидаемый индекс — среднесуточный PM2.5 по модели CAMS, умноженный на ${nf(k,1)}: во столько раз приборы сейчас показывают больше модели. Осадки и ветер очищают воздух, низкий слой перемешивания запирает смог у земли.`});
  // суточный профиль
- section('trends',()=>{const P=X.profile;if(!P){chart($('profFig'),[],[{ys:[]}],{});$('profNote').textContent='Суточный профиль появится после ближайшего запуска сборщика данных.';return}
+ section('trends',()=>{const P=D.prof;if(!P){chart($('profFig'),[],[{ys:[]}],{});$('profNote').textContent='Суточный профиль появится после ближайшего запуска сборщика данных.';return}
   const hrs=[...Array(24)].map((_,i)=>i),cur=+new Date().toLocaleString('sv-SE',{timeZone:TZ}).slice(11,13);
   chart($('profFig'),hrs,[{ys:P.measured,color:'var(--red)',w:3},{ys:P.model,color:'var(--teal)',w:2,dash:true}],{ref:15,lab:h=>String(h).padStart(2,'0')+':00',tipf:i=>`${String(i).padStart(2,'0')}:00 — датчики ${nf(P.measured[i])}, модель ${nf(P.model[i])} мкг/м³`});
   const m=P.measured.map((v,i)=>[v,i]).filter(x=>x[0]!=null);if(m.length){const mx=m.reduce((a,b)=>b[0]>a[0]?b:a),mn=m.reduce((a,b)=>b[0]<a[0]?b:a);
@@ -471,7 +473,7 @@ function render(D,live){
   else if(!R.length)$('rad').textContent='Свежих замеров Safecast в радиусе 30 км от Бишкека за последние два года нет; последние открытые данные относятся к 2019 году.';
   else{const usv=R.map(m=>m.u==='usv'?m.v:m.v/334);const md=median(usv);const lastT=R.map(m=>m.ts).sort().pop();$('rad').textContent=`Safecast: ${R.length} ${plural(R.length,'замер','замера','замеров')} за два года, медиана — около ${nf(md,2)} мкЗв/ч (последний — ${fmtUTC(lastT,{day:'numeric',month:'long',year:'numeric'})}). Нормальный фон — до 0,3 мкЗв/ч.`}});
  // статус
- const keys=Object.keys(live).filter(k=>k!=='osm'),n=keys.filter(k=>live[k]).length;
+ const keys=Object.keys(live).filter(k=>k!=='osm'&&k!=='prof'),n=keys.filter(k=>live[k]).length;
  $('dot').className='dot'+(n?' live':'');
  const ext=X.t?` Данные станций — на ${fmtUTC(X.t,{hour:'2-digit',minute:'2-digit'})}.`:'';
  $('stat').textContent=(n===keys.length?`Данные в реальном времени, обновлено в ${new Date().toLocaleTimeString('ru-RU',{timeZone:TZ,hour:'2-digit',minute:'2-digit'})} по бишкекскому времени.`:n?`В реальном времени — ${n} из ${keys.length} источников, остальные взяты из снимка от ${fmtUTC(SNAP.t)}.`:`Архивный снимок от ${fmtUTC(SNAP.t)} по бишкекскому времени.`)+ext;

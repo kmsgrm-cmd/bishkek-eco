@@ -129,72 +129,9 @@ def winters():
     return res
 
 
-def profile():
-    """Типичный суточный ход PM2.5 за последние 14 дней: дворовые датчики (архив sensor.community) и модель CAMS.
-    Тяжёлый расчёт, поэтому выполняется раз в сутки, остальное время берётся из прошлого data.json."""
-    tz = timezone(timedelta(hours=6))
-    today = datetime.now(tz).date().isoformat()
-    prev = safe("prev", lambda: get("https://raw.githubusercontent.com/kmsgrm-cmd/bishkek-eco/data/data.json"))
-    if prev and (prev.get("profile") or {}).get("date") == today:
-        return prev["profile"]
-    sens = get("https://data.sensor.community/airrohr/v1/filter/area=42.87,74.59,12", timeout=90)
-    pm, hum = {}, {}
-    for s in sens:
-        st = s["sensor"]["sensor_type"]["name"]
-        key = (s["location"]["latitude"], s["location"]["longitude"])
-        if st == "SDS011":
-            pm[s["sensor"]["id"]] = key
-        elif st in ("DHT22", "BME280"):
-            hum[key] = (s["sensor"]["id"], st.lower())
-    per_hour = {h: [] for h in range(24)}
-    days = [(datetime.now(tz).date() - timedelta(days=d)).isoformat() for d in range(1, 15)]
-    def read(day, typ, sid):
-        url = f"https://archive.sensor.community/{day}/{day}_{typ}_sensor_{sid}.csv"
-        req = urllib.request.Request(url, headers={"User-Agent": "bishkek-eco/1.0"})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            lines = r.read().decode("utf-8", "replace").splitlines()
-        head = lines[0].split(";")
-        return [dict(zip(head, l.split(";"))) for l in lines[1:]]
-    for sid, key in pm.items():
-        for day in days:
-            rows = safe(f"archive {sid} {day}", lambda: read(day, "sds011", sid)) or []
-            hrows = []
-            if key in hum:
-                hrows = safe(f"archive hum {day}", lambda: read(day, hum[key][1], hum[key][0])) or []
-            hh = {}
-            for r in hrows:
-                try:
-                    t = datetime.fromisoformat(r["timestamp"]).replace(tzinfo=timezone.utc).astimezone(tz)
-                    hh.setdefault((t.date(), t.hour), []).append(float(r["humidity"]))
-                except Exception:
-                    pass
-            agg = {}
-            for r in rows:
-                try:
-                    t = datetime.fromisoformat(r["timestamp"]).replace(tzinfo=timezone.utc).astimezone(tz)
-                    agg.setdefault((t.date(), t.hour), []).append(float(r["P2"]))
-                except Exception:
-                    pass
-            for k, v in agg.items():
-                hv = hh.get(k)
-                if hv and statistics.mean(hv) > 85:
-                    continue
-                per_hour[k[1]].append(statistics.mean(v))
-    q = urllib.parse.urlencode({"latitude": LAT, "longitude": LON, "hourly": "pm2_5", "timezone": "Asia/Bishkek", "past_days": 14, "forecast_days": 1})
-    m = get("https://air-quality-api.open-meteo.com/v1/air-quality?" + q)["hourly"]
-    mod = {h: [] for h in range(24)}
-    for t, v in zip(m["time"], m["pm2_5"]):
-        if v is not None and t[:10] < today:
-            mod[int(t[11:13])].append(v)
-    return {"date": today, "days": len(days), "sensors": len(pm),
-            "measured": [round(statistics.median(per_hour[h]), 1) if per_hour[h] else None for h in range(24)],
-            "n": [len(per_hour[h]) for h in range(24)],
-            "model": [round(statistics.mean(mod[h]), 1) if mod[h] else None for h in range(24)]}
-
-
 data = {"t": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "iqair": safe("iqair", iqair), "waqi": safe("waqi", waqi), "waqi_cities": safe("waqi_cities", waqi_cities), "openaq": safe("openaq", openaq),
-        "safecast": safe("safecast", safecast), "winters": safe("winters", winters), "profile": safe("profile", profile)}
+        "safecast": safe("safecast", safecast), "winters": safe("winters", winters)}
 with open(OUT, "w", encoding="utf-8") as f:
     json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
 print({k: (len(v) if isinstance(v, list) else bool(v)) for k, v in data.items()})
