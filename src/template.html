@@ -383,7 +383,7 @@ function render(D,live){
  const last={};for(const r of D.sc){if(!last[r.id]||r.ts>last[r.id].ts)last[r.id]=r}
  const all=Object.values(last),hum={};for(const r of all)if(r.v.humidity!=null)hum[r.la+','+r.lo]=r.v.humidity;
  const street=(la,lo)=>(X.waqi||[]).find(w=>Math.abs(w.la-la)<1e-4&&Math.abs(w.lo-lo)<1e-4)?.name;
- const AVG=!!(X.sensors&&X.sensors.length);
+ const AVG=!!(X.sensors&&X.sensors.length&&X.t&&Date.now()-new Date(X.t).getTime()<2*36e5); // если сборщик отстал, берём живые показания датчиков напрямую
  const pm=(AVG?X.sensors.map(s=>({id:s.id,la:s.la,lo:s.lo,ts:s.ts,v:{P2:s.pm25,P1:s.pm10},h:s.hum,p24:s.pm25_24h,h24:s.hum_24h,d:km(s.la,s.lo),st:street(s.la,s.lo)}))
   :all.filter(r=>r.v.P2!=null).map(r=>({...r,h:hum[r.la+','+r.lo],d:km(r.la,r.lo),st:street(r.la,r.lo)}))).filter(r=>Date.now()-new Date(scTime(r.ts)).getTime()<3*36e5);pm.sort((a,b)=>a.d-b.d);
  // достоверность: исключаем датчики во влажности выше 85% и явно аномальные (втрое выше медианы остальных)
