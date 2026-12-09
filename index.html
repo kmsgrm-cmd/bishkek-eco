@@ -43,7 +43,7 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
 .fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .pano{min-height:clamp(220px,30vw,340px)}
 .srcs{display:grid;gap:10px;margin-top:18px}
-.row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 5.5em;gap:12px;align-items:center;font-size:15px}
+.row{display:grid;grid-template-columns:minmax(0,20em) minmax(0,1fr) 4em;gap:12px 20px;align-items:center;font-size:15px;margin-bottom:14px}.row .tag{margin-left:0;margin-top:3px;white-space:normal;max-width:100%}.row .ts{white-space:nowrap}
 .bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;border-radius:7px}
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}
 .note{font-size:13px;color:var(--mute)}
@@ -77,7 +77,8 @@ ul.plain{padding-left:1.1em;margin:8px 0}ul.plain li{margin:4px 0}
 .todo .card h3{margin:0 0 6px}.todo .card p,.todo .card li{font-size:15px}.todo .card ul{padding-left:1.1em;margin:6px 0}
 html{scroll-padding-top:60px}
 @media(max-width:820px){.lede,.two{grid-template-columns:minmax(0,1fr)}.map{height:360px}}
-@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr) 5em}.row .bar{grid-column:1/-1;order:3}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(max-width:800px){.row{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin-bottom:10px}.row .bar{grid-column:1/-1;grid-row:2}.row .num{grid-column:2;grid-row:1;align-self:start}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .6s ease}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
@@ -146,7 +147,7 @@ html{scroll-padding-top:60px}
   <div class="seg" role="group" aria-label="Дата снимка" id="satDays"></div>
   <div class="seg" role="group" aria-label="Спутник" id="satSrc"></div>
   <div class="sat"><img id="satImg" alt="Спутниковый снимок окрестностей Бишкека"><span class="pin"></span><span class="pinl">Бишкек</span><div class="msg" id="satMsg"></div></div>
-  <p class="note">Источник — NASA GIBS. Снимки появляются с задержкой в несколько часов; если за выбранный день изображения нет, выберите другой день или спутник.</p>
+  <p class="note">Источник — NASA GIBS. Снимки появляются с задержкой в несколько часов. Показаны только дни и спутники, за которые снимок действительно есть; пустые кадры отбрасываются автоматически.</p>
 </div></section>
 
 <section class="band" id="compare"><div class="wrap">
@@ -354,15 +355,27 @@ function drawTrends(){if(!TR)return;const {aqH,fcH}=TR,nowS=nowLocal();
 $('pDay').addEventListener('click',()=>{period='day';drawTrends()});$('pWeek').addEventListener('click',()=>{period='week';drawTrends()});
 
 const SATS=[['VIIRS_NOAA20_CorrectedReflectance_TrueColor','NOAA-20, около 13:30'],['VIIRS_SNPP_CorrectedReflectance_TrueColor','Suomi NPP, около 13:30'],['MODIS_Terra_CorrectedReflectance_TrueColor','Terra, около 11:30'],['MODIS_Aqua_CorrectedReflectance_TrueColor','Aqua, около 14:30']];
-let satDay=1,satSrc=0;
-function satDraw(){const d=new Date(Date.now()-satDay*864e5).toLocaleDateString('sv-SE',{timeZone:TZ});
- const u=`https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=${SATS[satSrc][0]}&CRS=EPSG:4326&BBOX=42.55,74.0,43.15,75.2&WIDTH=1200&HEIGHT=686&FORMAT=image/jpeg&TIME=${d}`;
- const img=$('satImg');$('satMsg').textContent='Загрузка снимка…';img.onload=()=>{$('satMsg').textContent=`${new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'})} · спутник ${SATS[satSrc][1]} по бишкекскому времени`};img.onerror=()=>{$('satMsg').textContent='Снимок за этот день пока недоступен.'};img.src=u;
- $('satDays').innerHTML=[0,1,2,3,4,5,6].map(i=>{const t=new Date(Date.now()-i*864e5);return `<button type="button" data-d="${i}" aria-pressed="${i===satDay}">${i===0?'Сегодня':i===1?'Вчера':esc(t.toLocaleDateString('ru-RU',{timeZone:TZ,day:'numeric',month:'short'}))}</button>`}).join('');
- $('satSrc').innerHTML=SATS.map((s,i)=>`<button type="button" data-s="${i}" aria-pressed="${i===satSrc}">${esc(s[1].split(',')[0])}</button>`).join('')}
+let satDay=-1,satSrc=0,SATOK=null;
+const satDate=i=>new Date(Date.now()-i*864e5).toLocaleDateString('sv-SE',{timeZone:TZ});
+const satUrl=(i,s,w,h)=>`https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=${SATS[s][0]}&CRS=EPSG:4326&BBOX=42.55,74.0,43.15,75.2&WIDTH=${w}&HEIGHT=${h}&FORMAT=image/jpeg&TIME=${satDate(i)}`;
+// GIBS отдаёт за дни без пролёта сплошь чёрную картинку, а не ошибку: проверяем уменьшенные копии и оставляем только настоящие снимки
+function satProbe(i,s){return new Promise(ok=>{const im=new Image();im.crossOrigin='anonymous';const t=setTimeout(()=>ok(false),20000);
+ im.onload=()=>{clearTimeout(t);try{const c=document.createElement('canvas');c.width=60;c.height=34;const x=c.getContext('2d');x.drawImage(im,0,0,60,34);const p=x.getImageData(0,0,60,34).data;let blk=0;for(let k=0;k<p.length;k+=4)if(p[k]+p[k+1]+p[k+2]<30)blk++;ok(blk/(p.length/4)<0.3)}catch(e){ok(false)}};
+ im.onerror=()=>{clearTimeout(t);ok(false)};im.src=satUrl(i,s,120,69)})}
+async function satInit(){$('satMsg').textContent='Ищем свежие снимки…';
+ const days=[0,1,2,3,4,5,6,7,8,9];const res=await Promise.all(days.flatMap(i=>SATS.map((_,s)=>satProbe(i,s).then(v=>v&&[i,s]))));
+ SATOK={};for(const r of res)if(r)(SATOK[r[0]]=SATOK[r[0]]||[]).push(r[1]);
+ const avail=Object.keys(SATOK).map(Number).sort((a,b)=>a-b).slice(0,7);
+ if(!avail.length){$('satDays').innerHTML='';$('satSrc').innerHTML='';$('satImg').removeAttribute('src');$('satMsg').textContent='За последние десять дней спутниковых снимков нет: архив NASA временно недоступен.';return}
+ if(!avail.includes(satDay)){satDay=avail[0];satSrc=SATOK[satDay][0]}satDraw()}
+function satDraw(){if(!SATOK)return;const avail=Object.keys(SATOK).map(Number).sort((a,b)=>a-b).slice(0,7);
+ if(!SATOK[satDay].includes(satSrc))satSrc=SATOK[satDay][0];const d=satDate(satDay);
+ const img=$('satImg');$('satMsg').textContent='Загрузка снимка…';img.onload=()=>{$('satMsg').textContent=`${new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'})} · спутник ${SATS[satSrc][1]} по бишкекскому времени`};img.onerror=()=>{$('satMsg').textContent='Снимок не загрузился; выберите другой день.'};img.src=satUrl(satDay,satSrc,1200,686);
+ $('satDays').innerHTML=avail.map(i=>`<button type="button" data-d="${i}" aria-pressed="${i===satDay}">${i===0?'Сегодня':i===1?'Вчера':esc(new Date(Date.now()-i*864e5).toLocaleDateString('ru-RU',{timeZone:TZ,day:'numeric',month:'short'}))}</button>`).join('');
+ $('satSrc').innerHTML=SATOK[satDay].map(i=>`<button type="button" data-s="${i}" aria-pressed="${i===satSrc}">${esc(SATS[i][1].split(',')[0])}</button>`).join('')}
 $('satDays').addEventListener('click',e=>{const b=e.target.closest('button');if(b){satDay=+b.dataset.d;satDraw()}});
 $('satSrc').addEventListener('click',e=>{const b=e.target.closest('button');if(b){satSrc=+b.dataset.s;satDraw()}});
-satDraw();
+satInit();setInterval(satInit,3*36e5);
 
 function render(D,live){
  const aq=D.aq.current,fc=D.fc,X=D.ext||{};
@@ -395,7 +408,7 @@ function render(D,live){
   $('bigCat').textContent=`Уровень: ${c[1].toLowerCase()}`;
   $('bigSub').textContent=`US AQI — медиана измерений по ${MS.length} ${plural(MS.length,'источнику','источникам','источникам')}${MS.length>1?` (от ${lo} до ${hi})`:''}.${AVG?' Используются средние за час, цифра пересчитывается раз в 30 минут.':''}${aq.us_aqi!=null?` Модель CAMS, которая обычно занижает городской смог, даёт ${aq.us_aqi}.`:''}`;
   pano(med)}
-  $('srcs').innerHTML=S.map(x=>{const k=cat(x.a);return `<div class="row"><div>${esc(x.n)}<span class="tag">${esc(x.tag)}</span><div class="note">PM2.5 около ${nf(x.pm)} мкг/м³ · ${esc(x.t)}</div></div><div class="bar"><i style="width:${Math.min(100,x.a/3)}%;background:${k[2]}"></i></div><div class="num" style="color:${k[2]}">${x.a}</div></div>`}).join('')+`<p class="note">Шкала полос — от 0 до 300 AQI.</p>`;
+  $('srcs').innerHTML=S.map(x=>{const k=cat(x.a);return `<div class="row"><div>${esc(x.n)}<br><span class="tag">${esc(x.tag)}</span><div class="note">PM2.5 около ${nf(x.pm)} мкг/м³ · <span class="ts">${esc(x.t)}</span></div></div><div class="bar"><i style="width:${Math.min(100,x.a/3)}%;background:${k[2]}"></i></div><div class="num" style="color:${k[2]}">${x.a}</div></div>`}).join('')+`<p class="note">Шкала полос — от 0 до 300 AQI.</p>`;
   const P=[['PM2.5',aq.pm2_5,15],['PM10',aq.pm10,45],['NO₂',aq.nitrogen_dioxide,25],['SO₂',aq.sulphur_dioxide,40],['O₃',aq.ozone,100],['CO',aq.carbon_monoxide,4000],['Пыль',aq.dust,null]];
   $('pollut').innerHTML=P.map(([n,v,w])=>`<div class="card"><span>${n}</span><b>${nf(v)}<small style="font-size:13px;font-weight:400"> мкг/м³</small></b>${w?`<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,v/w*50)}%;background:${v>w?'var(--red)':'var(--teal)'}"></i></div><span>${nf(v/w*100)}% нормы ВОЗ</span>`:'<span>норма ВОЗ не установлена</span>'}</div>`).join('');
   const hid=pm.filter(r=>r.why);const rows=ok.map(r=>{const a=aqiPM(r.v.P2),bad=r.why;return `<tr><td>${esc(r.st||'Датчик № '+r.id)} <span class="note">sensor.community</span>${bad?`<span class="tag" style="color:var(--red)">${esc(bad)}</span>`:''}</td><td class="r">${nf(r.v.P2,1)}</td><td class="r">${nf(r.v.P1,1)}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">${r.h==null?'—':nf(r.h)+'%'}</td><td class="r">${nf(r.d,1)} км</td><td>${esc(fmtUTC(scTime(r.ts),{hour:'2-digit',minute:'2-digit'}))}</td></tr>`})
