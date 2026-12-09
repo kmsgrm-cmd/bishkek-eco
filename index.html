@@ -252,8 +252,8 @@ const URLS={
  osm:()=>'osm.json',
  prof:()=>'profile.json',
  ext:()=>'https://raw.githubusercontent.com/kmsgrm-cmd/bishkek-eco/data/data.json?t='+Math.floor(Date.now()/3e5),
- usgs:()=>'https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude=42.87&longitude=74.59&maxradiuskm=500&minmagnitude=2.5&orderby=time&limit=200&starttime='+startDate(),
- emsc:()=>'https://www.seismicportal.eu/fdsnws/event/1/query?format=json&lat=42.87&lon=74.59&maxradius=4.5&minmag=2.5&limit=200&orderby=time&start='+startDate(),
+ usgs:()=>'https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude=42.87&longitude=74.59&maxradiuskm=500&minmagnitude=2.5&orderby=time&limit=1000&starttime='+startDate(),
+ emsc:()=>'https://www.seismicportal.eu/fdsnws/event/1/query?format=json&lat=42.87&lon=74.59&maxradius=4.5&minmag=2.5&limit=1000&orderby=time&start='+startDate(),
  sc:()=>'https://data.sensor.community/airrohr/v1/filter/area=42.87,74.59,12',
  fl:()=>'https://flood-api.open-meteo.com/v1/flood?latitude=42.87&longitude=74.59&daily=river_discharge&past_days=14&forecast_days=7'};
 const NORM={
@@ -370,31 +370,38 @@ function render(D,live){
  const all=Object.values(last),hum={};for(const r of all)if(r.v.humidity!=null)hum[r.la+','+r.lo]=r.v.humidity;
  const street=(la,lo)=>(X.waqi||[]).find(w=>Math.abs(w.la-la)<1e-4&&Math.abs(w.lo-lo)<1e-4)?.name;
  const AVG=!!(X.sensors&&X.sensors.length);
- const pm=AVG?X.sensors.map(s=>({id:s.id,la:s.la,lo:s.lo,ts:s.ts,v:{P2:s.pm25,P1:s.pm10},h:s.hum,p24:s.pm25_24h,h24:s.hum_24h,d:km(s.la,s.lo),st:street(s.la,s.lo)}))
-  :all.filter(r=>r.v.P2!=null).map(r=>({...r,h:hum[r.la+','+r.lo],d:km(r.la,r.lo),st:street(r.la,r.lo)}));pm.sort((a,b)=>a.d-b.d);
- const ok=pm.filter(r=>r.h==null||r.h<=85);const scMed=median((ok.length?ok:pm).map(r=>r.v.P2));
+ const pm=(AVG?X.sensors.map(s=>({id:s.id,la:s.la,lo:s.lo,ts:s.ts,v:{P2:s.pm25,P1:s.pm10},h:s.hum,p24:s.pm25_24h,h24:s.hum_24h,d:km(s.la,s.lo),st:street(s.la,s.lo)}))
+  :all.filter(r=>r.v.P2!=null).map(r=>({...r,h:hum[r.la+','+r.lo],d:km(r.la,r.lo),st:street(r.la,r.lo)}))).filter(r=>Date.now()-new Date(scTime(r.ts)).getTime()<3*36e5);pm.sort((a,b)=>a.d-b.d);
+ // достоверность: исключаем датчики во влажности выше 85% и явно аномальные (втрое выше медианы остальных)
+ for(const r of pm){r.why=r.h!=null&&r.h>85?'завышено из-за влажности':null}
+ {const base=pm.filter(r=>!r.why);if(base.length>=3)for(const r of base){const others=median(base.filter(o=>o!==r).map(o=>o.v.P2));if(others>0&&r.v.P2>3*others)r.why='исключён: аномально высокие показания'}}
+ for(const r of pm){if(r.p24!=null&&(r.h24!=null&&r.h24>85))r.bad24=true}
+ const ok=pm.filter(r=>!r.why);const scMed=median(ok.map(r=>r.v.P2));
  const oaq=(X.openaq||[]).filter(s=>s.v.pm25);const oaqMed=median(oaq.map(s=>s.v.pm25.v));
  const S=[];
- const iq=X.iqair||(SNAP.iqair?{aqi:SNAP.iqair.aqi,ts:null,snap:SNAP.iqair.time}:null);
- if(iq)S.push({n:'IQAir, общегородской индекс',tag:X.iqair?'среднее за час':'архивный снимок',a:iq.aqi,pm:pmAqi(iq.aqi),t:iq.ts?fmtUTC(iq.ts):fmtLoc(iq.snap)});
+ const iq=X.iqair&&Date.now()-new Date(X.iqair.ts).getTime()<3*36e5?X.iqair:null;
+ if(iq)S.push({n:'IQAir, общегородской индекс',tag:'среднее за час',a:iq.aqi,pm:pmAqi(iq.aqi),t:fmtUTC(iq.ts)});
  if(oaqMed!=null)S.push({n:`Станции OpenAQ: ${oaq.length}`,tag:'обновляется раз в 30 мин',a:aqiPM(oaqMed),pm:oaqMed,t:fmtUTC(oaq[0].v.pm25.ts)});
- if(scMed!=null)S.push({n:`Дворовые датчики: ${ok.length||pm.length}`,tag:AVG?'среднее за час':live.sc?'мгновенные показания':'архивный снимок',a:aqiPM(scMed),pm:scMed,t:pm[0]?fmtUTC(scTime(pm[0].ts)):''});
- S.push({model:true,n:'Модель CAMS (Open-Meteo)',tag:live.aq?'в реальном времени':'архивный снимок',a:aq.us_aqi,pm:aq.pm2_5,t:fmtLoc(aq.time)});
- const MS=S.filter(x=>!x.model).length?S.filter(x=>!x.model):S;const med=Math.round(median(MS.map(x=>x.a))),c=cat(med),lo=Math.min(...MS.map(x=>x.a)),hi=Math.max(...MS.map(x=>x.a));
+ if(scMed!=null)S.push({n:`Дворовые датчики: ${ok.length}`,tag:AVG?'среднее за час':live.sc?'мгновенные показания':'архивный снимок',a:aqiPM(scMed),pm:scMed,t:pm[0]?fmtUTC(scTime(pm[0].ts)):''});
+ if(aq.us_aqi!=null)S.push({model:true,n:'Модель CAMS (Open-Meteo)',tag:'расчёт модели, обновляется раз в час',a:aq.us_aqi,pm:aq.pm2_5,t:fmtLoc(aq.time)});
+ const MS=S.filter(x=>!x.model);const NOMEAS=!MS.length;const med=NOMEAS?null:Math.round(median(MS.map(x=>x.a))),c=NOMEAS?null:cat(med),lo=NOMEAS?null:Math.min(...MS.map(x=>x.a)),hi=NOMEAS?null:Math.max(...MS.map(x=>x.a));
  section('air',()=>{
+  if(NOMEAS){$('bigAqi').textContent='—';$('bigAqi').style.color='';$('headline').textContent='Нет свежих измерений воздуха';$('bigCat').textContent='Приборы не передавали данных больше трёх часов.';
+   $('bigSub').textContent=`Показывать устаревшие цифры мы не будем. ${aq.us_aqi!=null?`Модель CAMS оценивает индекс в ${aq.us_aqi}, но обычно занижает городской смог.`:''} Страница повторит попытку через 10 минут.`;pano(aq.us_aqi||0)}
+  else{
   $('bigAqi').textContent=med;$('bigAqi').style.color=c[2];
   $('headline').textContent=HEAD[CATS.indexOf(c)];
   $('bigCat').textContent=`Уровень: ${c[1].toLowerCase()}`;
-  $('bigSub').textContent=`US AQI — медиана измерений по ${MS.length} ${plural(MS.length,'источнику','источникам','источникам')}${MS.length>1?` (от ${lo} до ${hi})`:''}.${AVG?' Используются средние за час, цифра пересчитывается раз в 30 минут.':''} Модель CAMS, которая обычно занижает городской смог, даёт ${aq.us_aqi}.`;
-  pano(med);
+  $('bigSub').textContent=`US AQI — медиана измерений по ${MS.length} ${plural(MS.length,'источнику','источникам','источникам')}${MS.length>1?` (от ${lo} до ${hi})`:''}.${AVG?' Используются средние за час, цифра пересчитывается раз в 30 минут.':''} ${aq.us_aqi!=null?` Модель CAMS, которая обычно занижает городской смог, даёт ${aq.us_aqi}.`:''}`;
+  pano(med)}
   $('srcs').innerHTML=S.map(x=>{const k=cat(x.a);return `<div class="row"><div>${esc(x.n)}<span class="tag">${esc(x.tag)}</span><div class="note">PM2.5 около ${nf(x.pm)} мкг/м³ · ${esc(x.t)}</div></div><div class="bar"><i style="width:${Math.min(100,x.a/3)}%;background:${k[2]}"></i></div><div class="num" style="color:${k[2]}">${x.a}</div></div>`}).join('')+`<p class="note">Шкала полос — от 0 до 300 AQI.</p>`;
   const P=[['PM2.5',aq.pm2_5,15],['PM10',aq.pm10,45],['NO₂',aq.nitrogen_dioxide,25],['SO₂',aq.sulphur_dioxide,40],['O₃',aq.ozone,100],['CO',aq.carbon_monoxide,4000],['Пыль',aq.dust,null]];
   $('pollut').innerHTML=P.map(([n,v,w])=>`<div class="card"><span>${n}</span><b>${nf(v)}<small style="font-size:13px;font-weight:400"> мкг/м³</small></b>${w?`<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,v/w*50)}%;background:${v>w?'var(--red)':'var(--teal)'}"></i></div><span>${nf(v/w*100)}% нормы ВОЗ</span>`:'<span>норма ВОЗ не установлена</span>'}</div>`).join('');
-  const rows=pm.map(r=>{const a=aqiPM(r.v.P2),bad=r.h!=null&&r.h>85;return `<tr><td>${esc(r.st||'Датчик № '+r.id)} <span class="note">sensor.community</span>${bad?'<span class="tag" style="color:var(--red)">завышено из-за влажности</span>':''}</td><td class="r">${nf(r.v.P2,1)}</td><td class="r">${nf(r.v.P1,1)}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">${r.h==null?'—':nf(r.h)+'%'}</td><td class="r">${nf(r.d,1)} км</td><td>${esc(fmtUTC(scTime(r.ts),{hour:'2-digit',minute:'2-digit'}))}</td></tr>`})
+  const rows=pm.map(r=>{const a=aqiPM(r.v.P2),bad=r.why;return `<tr><td>${esc(r.st||'Датчик № '+r.id)} <span class="note">sensor.community</span>${bad?`<span class="tag" style="color:var(--red)">${esc(bad)}</span>`:''}</td><td class="r">${nf(r.v.P2,1)}</td><td class="r">${nf(r.v.P1,1)}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">${r.h==null?'—':nf(r.h)+'%'}</td><td class="r">${nf(r.d,1)} км</td><td>${esc(fmtUTC(scTime(r.ts),{hour:'2-digit',minute:'2-digit'}))}</td></tr>`})
    .concat(oaq.map(s=>{const a=aqiPM(s.v.pm25.v);return `<tr><td>${esc(s.name||'Станция')} <span class="note">OpenAQ${s.prov?' · '+esc(s.prov):''}</span></td><td class="r">${nf(s.v.pm25.v,1)}</td><td class="r">${s.v.pm10?nf(s.v.pm10.v,1):'—'}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">—</td><td class="r">${s.la!=null?nf(km(s.la,s.lo),1)+' км':'—'}</td><td>${esc(fmtUTC(s.v.pm25.ts))}</td></tr>`}));
   $('scTab').innerHTML='<thead><tr><th>Место</th><th class="r">PM2.5'+(AVG?' за час':'')+'</th><th class="r">PM10</th><th class="r">AQI</th><th class="r">Влажность</th><th class="r">От центра</th><th>Время</th></tr></thead><tbody>'+rows.join('')+'</tbody>'});
  // советы
- section('advice',()=>{const L=lvl(med),aH=D.aq.hourly,fH=fc.hourly,nowS=nowLocal();
+ section('advice',()=>{if(NOMEAS){$('advSub').textContent='Нет свежих измерений, поэтому советы на сегодня не показаны. Общие рекомендации — в разделе «Что делать».';$('adv').innerHTML='';return}const L=lvl(med),aH=D.aq.hourly,fH=fc.hourly,nowS=nowLocal();
   const ia=aH.time.indexOf(nowS),iw=fH.time.indexOf(nowS);
   let best=null;if(ia>=0)for(let k=1;k<=24;k++){const i=ia+k,t=aH.time[i];if(!t)break;const h=+t.slice(11,13);if(h<7||h>22)continue;const b=iw>=0?fH.boundary_layer_height?.[iw+k]:null;const score=aH.pm2_5[i]-(b||0)/50;if(!best||score<best.s)best={s:score,t,pm:aH.pm2_5[i]}}
   const lowH=iw>=0?(fH.boundary_layer_height||[]).slice(iw,iw+24).filter(y=>y!=null&&y<200).length:null;
@@ -411,9 +418,10 @@ function render(D,live){
  section('forecast',()=>{const aH=D.aq.hourly,fH=D.fc.hourly,tod=new Date().toLocaleDateString('sv-SE',{timeZone:TZ});
   // поправка модели: суточные средние датчиков против суточного среднего модели — медленно меняющаяся величина
   const nowI=aH.time.indexOf(nowLocal()),m24=nowI>0?aH.pm2_5.slice(Math.max(0,nowI-23),nowI+1).filter(v=>v!=null):[],mod24=m24.length?m24.reduce((a,b)=>a+b,0)/m24.length:null;
-  const ok24=pm.filter(r=>r.p24!=null&&(r.h24==null||r.h24<=85)),meas24=median(ok24.map(r=>r.p24));
+  const ok24=pm.filter(r=>r.p24!=null&&!r.bad24&&r.why!=='исключён: аномально высокие показания'),meas24=median(ok24.map(r=>r.p24));
   let k,kBasis;if(meas24!=null&&mod24>0){k=meas24/mod24;kBasis=`за последние сутки дворовые датчики (${ok24.length} шт., медиана ${nf(meas24)} мкг/м³) показывают в ${nf(meas24/mod24,1)} раза больше модели (${nf(mod24)} мкг/м³)`}
-  else{k=aq.pm2_5>0?pmAqi(med)/aq.pm2_5:1;kBasis='суточных данных датчиков нет, поэтому поправка взята по текущему часу'}
+  else if(!NOMEAS&&aq.pm2_5>0){k=pmAqi(med)/aq.pm2_5;kBasis='суточных данных датчиков нет, поэтому поправка взята по текущему часу и менее надёжна'}
+  else{k=1;kBasis='измерений нет, поэтому показана модель без поправки — она, скорее всего, занижает смог'}
   k=Math.min(6,Math.max(1,k));
   const days=[0,1,2].map(i=>new Date(Date.now()+i*864e5).toLocaleDateString('sv-SE',{timeZone:TZ}));
   const RISK=[['низкий','#3a9d4e'],['умеренный','#c9a100'],['высокий','#ec7f1c'],['очень высокий','#d8232a']];
@@ -425,7 +433,8 @@ function render(D,live){
    let s=low/24*2+(wind==null?0:wind<1.5?1:wind<3?.5:0)+(a>150?1:a>100?.5:0)-(prec>=2?.5:0);const r=RISK[Math.max(0,Math.min(3,Math.floor(s)))];
    const name=i===0?'Сегодня':i===1?'Завтра':new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{weekday:'long'});
    return `<div class="card"><span>${esc(name)}, ${esc(new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'}))}</span><b style="color:${cat(a)[2]}">≈ ${a}</b><span class="risk" style="background:${r[1]}">Риск смога: ${r[0]}</span><span style="display:block">Ожидаемый уровень — ${esc(cat(a)[1].toLowerCase())}. Ветер в среднем ${nf(wind,1)} м/с; слой перемешивания ниже 200 м — ${low} ${plural(low,'час','часа','часов')} из ${bl.length}; осадки — ${nf(prec,1)} мм.</span></div>`}).filter(Boolean);
-  $('fcst').innerHTML=cards.length?cards.join(''):'<p class="empty">Нет данных прогноза.</p>';
+  $('fcst').innerHTML=cards.length?cards.join(''):'<p class="empty">Прогноз сейчас недоступен: модель качества воздуха или прогноз погоды не ответили. Страница повторит попытку через 10 минут.</p>';
+  if(!cards.length){$('fcstNote').textContent='';return}
   $('fcstNote').textContent=`Ожидаемый индекс — среднесуточный PM2.5 по модели CAMS, умноженный на поправочный коэффициент ${nf(k,1)}: ${kBasis}. Коэффициент считается по суточным средним и ограничен пределами от 1 до 6, поэтому кратковременные скачки датчиков на прогноз не влияют. Осадки и ветер очищают воздух, низкий слой перемешивания запирает смог у земли.`});
  // суточный профиль
  section('trends',()=>{const P=D.prof;if(!P){chart($('profFig'),[],[{ys:[]}],{});$('profNote').textContent='Суточный профиль появится после ближайшего запуска сборщика данных.';return}
@@ -439,10 +448,10 @@ function render(D,live){
  for(const e of D.usgs){const t=+e.t,la=e.c[1],lo=e.c[0];const dup=Q.find(q=>Math.abs(q.t-t)<90e3&&Math.abs(q.la-la)<1&&Math.abs(q.lo-lo)<1);if(dup){dup.src='EMSC + USGS';dup.u=e.u;dup.m=Math.max(dup.m,e.m)}else Q.push({m:e.m,t,la,lo,dep:e.c[2],p:e.p,src:'USGS',u:e.u})}
  for(const q of Q)q.d=km(q.la,q.lo);const QQ=Q.filter(q=>q.d<=500).sort((a,b)=>b.t-a.t);
  section('quakes',()=>{const strong=QQ.reduce((a,b)=>!a||b.m>a.m?b:a,null);
-  $('qHead').textContent=QQ.length?`За 30 дней — ${QQ.length} ${plural(QQ.length,'землетрясение','землетрясения','землетрясений')}; сильнейшее (магнитуда ${nf(strong.m,1)}) произошло в ${nf(strong.d)} км от города`:'За 30 дней землетрясений магнитудой от 2,5 в радиусе 500 км не было';
+  $('qHead').textContent=!live.usgs&&!live.emsc?'Каталоги землетрясений сейчас не отвечают':QQ.length?`За 30 дней — ${QQ.length} ${plural(QQ.length,'землетрясение','землетрясения','землетрясений')}; сильнейшее (магнитуда ${nf(strong.m,1)}) произошло в ${nf(strong.d)} км от города`:'За 30 дней землетрясений магнитудой от 2,5 в радиусе 500 км не было';
   $('qTab').innerHTML='<thead><tr><th>Время</th><th class="r">Магнитуда</th><th>Где</th><th class="r">До Бишкека</th><th class="r">Глубина</th><th>Источник</th></tr></thead><tbody>'+QQ.map(q=>`<tr><td>${esc(fmtUTC(q.t))}</td><td class="r" style="font-weight:700">${nf(q.m,1)}</td><td>${esc(q.p)}</td><td class="r">${nf(q.d)} км</td><td class="r">${nf(q.dep)} км</td><td>${/^https:\/\//.test(q.u)?`<a href="${esc(q.u)}">${esc(q.src)}</a>`:esc(q.src)}</td></tr>`).join('')+'</tbody>'});
  // карта
- section('map',()=>{const pts=pm.map(r=>{const a=aqiPM(r.v.P2),bad=r.h!=null&&r.h>85;return{la:r.la,lo:r.lo,aqi:a,kind:'sensor',bad,name:r.st||'Датчик № '+r.id,text:`AQI ${a} · PM2.5 ${nf(r.v.P2,1)} мкг/м³${bad?' · показания завышены, влажность '+nf(r.h)+'%':''}`}});
+ section('map',()=>{const pts=pm.map(r=>{const a=aqiPM(r.v.P2),bad=!!r.why;return{la:r.la,lo:r.lo,aqi:a,kind:'sensor',bad,name:r.st||'Датчик № '+r.id,text:`AQI ${a} · PM2.5 ${nf(r.v.P2,1)} мкг/м³${bad?' · '+r.why:''}`}});
   for(const s of oaq)pts.push({la:s.la,lo:s.lo,aqi:aqiPM(s.v.pm25.v),kind:'station',name:s.name||'Станция OpenAQ',text:`AQI ${aqiPM(s.v.pm25.v)} · PM2.5 ${nf(s.v.pm25.v,1)} · OpenAQ`});
   if(iq)pts.push({la:42.8276,lo:74.5838,aqi:iq.aqi,kind:'city',name:'IQAir: общегородской индекс',text:`AQI ${iq.aqi}`});
   buildMap(pts,QQ,D.osm)});
@@ -457,7 +466,7 @@ function render(D,live){
   $('citySub').textContent=hasM?'Сортировка — по измеренному индексу; наведите курсор на город, чтобы увидеть станции.':'Измерения по другим городам появятся, когда будет добавлен ключ WAQI; пока для них показана только модель.';
   const cell=v=>{if(v==null)return '<td class="r note">—</td>';const k=cat(v);return `<td><div style="display:grid;grid-template-columns:minmax(0,1fr) 3em;gap:8px;align-items:center"><div class="bar"><i style="width:${Math.min(100,v/3)}%;background:${k[2]}"></i></div><span class="num" style="color:${k[2]}">${v}</span></div></td>`};
   $('cities').innerHTML=C.length?'<thead><tr><th>Город</th><th>Измерено</th><th>Модель</th></tr></thead><tbody>'+C.map(x=>`<tr><td${x.n==='Бишкек'?' style="font-weight:700"':''} title="${esc(x.st)}">${esc(x.n)}</td>${cell(x.m)}${cell(x.a)}</tr>`).join('')+'</tbody>':'<tr><td class="empty">Нет данных.</td></tr>';
-  const W=X.winters||[];if(!W.length){$('winTab').innerHTML='<tr><td class="empty">История прошлых зим появится после первого запуска сборщика данных.</td></tr>';chart($('winFig'),[],[{ys:[]}],{});return}
+  const W=X.winters||[];if(!W.length){$('winTab').innerHTML='<tr><td class="empty">История прошлых зим сейчас недоступна; страница повторит попытку через 10 минут.</td></tr>';chart($('winFig'),[],[{ys:[]}],{});return}
   const n=Math.max(...W.map(w=>w.daily.length)),xs=[...Array(n)].map((_,i)=>i);const curW=W[W.length-1];
   const pal=['#9fb3c1','#7f97a8','#5f7b8f','#3e5f76','#2a4a60'];
   const ser=W.map((w,i)=>({ys:w.daily,color:w===curW?'var(--red)':pal[i%pal.length],w:w===curW?3:1.5,op:w===curW?1:.8}));
@@ -467,7 +476,7 @@ function render(D,live){
   $('winHead').textContent=`Нынешняя зима и прошлые: первые ${k} ${plural(k,'день','дня','дней')}`;
   $('winTab').innerHTML='<thead><tr><th>Зима</th><th class="r">PM2.5 за первые '+k+' '+plural(k,'день','дня','дней')+'</th><th class="r">PM2.5 за всю зиму</th><th class="r">Дни выше нормы ВОЗ</th></tr></thead><tbody>'+W.map(w=>`<tr><td style="color:${w===curW?'var(--red)':'inherit'};font-weight:${w===curW?700:400}">${esc(w.label)}</td><td class="r">${nf(mean(w.daily.slice(0,k)),1)}</td><td class="r">${w===curW?'—':nf(mean(w.daily),1)}</td><td class="r">${w.daily.filter(v=>v>15).length} из ${w.daily.length}</td></tr>`).join('')+'</tbody>'});
  // погода
- section('weather',()=>{const cu=fc.current,dirs=['С','СВ','В','ЮВ','Ю','ЮЗ','З','СЗ'];
+ section('weather',()=>{if(!fc.daily.time.length||fc.current.temperature_2m==null){const m='<p class="empty">Прогноз погоды сейчас недоступен; страница повторит попытку через 10 минут.</p>';$('wNow').innerHTML=m;$('wDays').innerHTML='';$('sun').innerHTML=m;return}const cu=fc.current,dirs=['С','СВ','В','ЮВ','Ю','ЮЗ','З','СЗ'];
   $('wNow').innerHTML=[['Сейчас',nf(cu.temperature_2m,1)+'°',WMO[cu.weather_code]||''],['Ощущается',nf(cu.apparent_temperature,1)+'°',''],['Ветер',nf(cu.wind_speed_10m,1)+' м/с',dirs[Math.round(cu.wind_direction_10m/45)%8]],['Влажность',nf(cu.relative_humidity_2m)+'%',''],['Давление',nf(cu.surface_pressure*0.750062)+' мм',nf(cu.surface_pressure)+' гПа'],['Облачность',nf(cu.cloud_cover)+'%','']].map(([a,b,c])=>`<div class="card"><span>${a}</span><b>${b}</b><span>${esc(c)}</span></div>`).join('');
   const dd=fc.daily,tod=new Date().toLocaleDateString('sv-SE',{timeZone:TZ}),i0=Math.max(0,dd.time.indexOf(tod));
   $('wDays').innerHTML='<thead><tr><th>День</th><th>Погода</th><th class="r">Мин</th><th class="r">Макс</th><th class="r">Осадки</th><th class="r">УФ</th></tr></thead><tbody>'+dd.time.slice(i0).map((t,j)=>{const i=i0+j;return `<tr><td>${esc(new Date(t+'T12:00:00').toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'}))}</td><td>${esc(WMO[dd.weather_code[i]]||'')}</td><td class="r">${nf(dd.temperature_2m_min[i],1)}°</td><td class="r">${nf(dd.temperature_2m_max[i],1)}°</td><td class="r">${nf(dd.precipitation_sum[i],1)} мм</td><td class="r">${nf(dd.uv_index_max[i],1)}</td></tr>`}).join('')+'</tbody>';
@@ -480,22 +489,28 @@ function render(D,live){
   else if(!R.length)$('rad').textContent='Свежих замеров Safecast в радиусе 30 км от Бишкека за последние два года нет; последние открытые данные относятся к 2019 году.';
   else{const usv=R.map(m=>m.u==='usv'?m.v:m.v/334);const md=median(usv);const lastT=R.map(m=>m.ts).sort().pop();$('rad').textContent=`Safecast: ${R.length} ${plural(R.length,'замер','замера','замеров')} за два года, медиана — около ${nf(md,2)} мкЗв/ч (последний — ${fmtUTC(lastT,{day:'numeric',month:'long',year:'numeric'})}). Нормальный фон — до 0,3 мкЗв/ч.`}});
  // статус
- const keys=Object.keys(live).filter(k=>k!=='osm'&&k!=='prof'),n=keys.filter(k=>live[k]).length;
- $('dot').className='dot'+(n?' live':'');
- const ext=X.t?` Данные станций — на ${fmtUTC(X.t,{hour:'2-digit',minute:'2-digit'})}.`:'';
- $('stat').textContent=(n===keys.length?`Данные в реальном времени, обновлено в ${new Date().toLocaleTimeString('ru-RU',{timeZone:TZ,hour:'2-digit',minute:'2-digit'})} по бишкекскому времени.`:n?`В реальном времени — ${n} из ${keys.length} источников, остальные взяты из снимка от ${fmtUTC(SNAP.t)}.`:`Архивный снимок от ${fmtUTC(SNAP.t)} по бишкекскому времени.`)+ext;
+ const keys=Object.keys(live).filter(k=>NAMES[k]&&!(k==='sc'&&AVG)),fail=keys.filter(k=>!live[k]);
+ const extAge=X.t?(Date.now()-new Date(X.t).getTime())/36e5:null;
+ $('dot').className='dot'+(fail.length||extAge==null||extAge>1.5?'':' live');
+ const tnow=new Date().toLocaleTimeString('ru-RU',{timeZone:TZ,hour:'2-digit',minute:'2-digit'});
+ let st=`Обновлено в ${tnow} по бишкекскому времени.`;
+ if(X.t)st+=extAge>1.5?` Внимание: данные станций и датчиков не обновлялись с ${fmtUTC(X.t)} — устаревшие показания в расчётах не используются.`:` Данные станций — на ${fmtUTC(X.t,{hour:'2-digit',minute:'2-digit'})}.`;
+ if(fail.length)st+=` Не ответили: ${fail.map(k=>NAMES[k]).join(', ')}; повторная попытка через 10 минут.`;
+ $('stat').textContent=st;
  $('foot').textContent='Открытые источники запрашиваются прямо из браузера и обновляются каждые 10 минут, пока страница открыта. Данные, для которых нужны ключи (IQAir, OpenAQ, WAQI), собираются через GitHub Actions раз в 30 минут.';
 }
 
+const EMPTY={fc:{current:{},hourly:{time:[]},daily:{time:[]}},aq:{current:{},hourly:{time:[],pm2_5:[]}},cities:[],ext:null,osm:null,prof:null,usgs:[],emsc:[],sc:[],fl:{time:[],river_discharge:[]}};
+const NAMES={fc:'прогноз погоды',aq:'модель качества воздуха',cities:'сравнение городов',ext:'станции и датчики',usgs:'USGS',emsc:'EMSC',sc:'дворовые датчики (резерв)',fl:'гидромодель'};
 async function load(){
  $('stat').textContent='Загрузка данных…';
  const keys=Object.keys(URLS),res=await Promise.allSettled(keys.map(k=>get(URLS[k]())));
  const D={},live={};
- keys.forEach((k,i)=>{let v=null;if(res[i].status==='fulfilled'){try{v=NORM[k](res[i].value)}catch(e){v=null}}live[k]=!!v;D[k]=v||SNAP[k]||(k==='cities'?[]:null)});
+ keys.forEach((k,i)=>{let v=null;if(res[i].status==='fulfilled'){try{v=NORM[k](res[i].value)}catch(e){v=null}}live[k]=!!v;D[k]=v||EMPTY[k]});
  try{render(D,live)}catch(e){console.error(e);$('stat').textContent='Ошибка отображения: '+e.message}
  return keys.some(k=>live[k])}
 $('refresh').addEventListener('click',load);
-load().then(ok=>{if(ok)setInterval(load,10*60*1000)});
+load();setInterval(load,10*60*1000);
 }
 </script>
 </body>
