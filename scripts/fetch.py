@@ -1,0 +1,104 @@
+"""Собирает данные, для которых нужны ключи или которые тяжело грузить в браузере.
+Ключи берутся из переменных окружения (секреты GitHub Actions), в файл не попадают."""
+import json, os, sys, statistics, urllib.request, urllib.parse
+from datetime import datetime, timezone, timedelta, date
+
+LAT, LON = 42.87, 74.59
+OUT = sys.argv[1] if len(sys.argv) > 1 else "data.json"
+
+
+def get(url, headers=None, timeout=40):
+    req = urllib.request.Request(url, headers={"User-Agent": "bishkek-eco/1.0", **(headers or {})})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def safe(name, fn):
+    try:
+        return fn()
+    except Exception as e:  # один упавший источник не должен ронять остальные
+        print(f"[{name}] ошибка: {type(e).__name__}: {e}", file=sys.stderr)
+        return None
+
+
+def iqair():
+    key = os.environ.get("IQAIR_KEY")
+    if not key:
+        return None
+    q = urllib.parse.urlencode({"city": "Bishkek", "state": "Bishkek", "country": "Kyrgyzstan", "key": key})
+    d = get("https://api.airvisual.com/v2/city?" + q)["data"]
+    p, w = d["current"]["pollution"], d["current"]["weather"]
+    return {"aqi": p["aqius"], "main": p["mainus"], "ts": p["ts"], "temp": w.get("tp"), "hum": w.get("hu"), "wind": w.get("ws")}
+
+
+def waqi():
+    tok = os.environ.get("WAQI_TOKEN")
+    if not tok:
+        return None
+    d = get(f"https://api.waqi.info/map/bounds?latlng=42.70,74.35,43.00,74.85&networks=all&token={tok}")
+    if d.get("status") != "ok":
+        raise RuntimeError(d)
+    return [{"la": s["lat"], "lo": s["lon"], "aqi": s["aqi"], "name": s["station"]["name"], "ts": s["station"]["time"], "uid": s["uid"]} for s in d["data"]]
+
+
+def openaq():
+    key = os.environ.get("OPENAQ_KEY")
+    if not key:
+        return None
+    h = {"X-API-Key": key}
+    locs = get(f"https://api.openaq.org/v3/locations?coordinates={LAT},{LON}&radius=25000&limit=100", h)["results"]
+    cutoff = datetime.now(timezone.utc) - timedelta(days=3)
+    out = []
+    for loc in locs:
+        last = (loc.get("datetimeLast") or {}).get("utc")
+        if not last or datetime.fromisoformat(last.replace("Z", "+00:00")) < cutoff:
+            continue
+        params = {s["id"]: (s["parameter"]["name"], s["parameter"].get("units")) for s in loc.get("sensors", [])}
+        if not any(p[0] in ("pm25", "pm10") for p in params.values()):
+            continue
+        latest = safe(f"openaq {loc['id']}", lambda: get(f"https://api.openaq.org/v3/locations/{loc['id']}/latest", h)["results"]) or []
+        vals = {}
+        for r in latest:
+            p = params.get(r.get("sensorsId"))
+            if p:
+                vals[p[0]] = {"v": r["value"], "u": p[1], "ts": r["datetime"]["utc"]}
+        if vals:
+            c = loc.get("coordinates") or {}
+            out.append({"id": loc["id"], "name": loc.get("name"), "prov": (loc.get("provider") or {}).get("name"),
+                        "la": c.get("latitude"), "lo": c.get("longitude"), "v": vals})
+    return out
+
+
+def safecast():
+    since = (date.today() - timedelta(days=730)).isoformat()
+    d = get(f"https://api.safecast.org/measurements.json?distance=30000&latitude={LAT}&longitude={LON}&captured_after={since}&per_page=50")
+    return [{"v": m["value"], "u": m["unit"], "ts": m["captured_at"], "la": m["latitude"], "lo": m["longitude"]} for m in d]
+
+
+def winters():
+    """Среднесуточный PM2.5 (модель CAMS) за прошлые зимы, 1 декабря — 28 февраля."""
+    today = date.today()
+    cur = today.year if today.month >= 9 else today.year - 1
+    res = []
+    for y in range(2022, cur + 1):
+        start, end = date(y, 12, 1), min(date(y + 1, 2, 28), today)
+        if start > today:
+            continue
+        q = urllib.parse.urlencode({"latitude": LAT, "longitude": LON, "hourly": "pm2_5", "timezone": "Asia/Bishkek",
+                                    "start_date": start.isoformat(), "end_date": end.isoformat()})
+        d = get("https://air-quality-api.open-meteo.com/v1/air-quality?" + q)["hourly"]
+        days = {}
+        for t, v in zip(d["time"], d["pm2_5"]):
+            if v is not None:
+                days.setdefault(t[:10], []).append(v)
+        res.append({"label": f"{y}/{str(y + 1)[2:]}", "start": start.isoformat(),
+                    "daily": [round(statistics.mean(v), 1) for k, v in sorted(days.items())]})
+    return res
+
+
+data = {"t": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "iqair": safe("iqair", iqair), "waqi": safe("waqi", waqi), "openaq": safe("openaq", openaq),
+        "safecast": safe("safecast", safecast), "winters": safe("winters", winters)}
+with open(OUT, "w", encoding="utf-8") as f:
+    json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+print({k: (len(v) if isinstance(v, list) else bool(v)) for k, v in data.items()})

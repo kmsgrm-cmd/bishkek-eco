@@ -1,0 +1,32 @@
+name: Обновление данных
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/fetch.py", ".github/workflows/data.yml"]
+permissions:
+  contents: write
+concurrency:
+  group: data
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Собрать данные
+        env:
+          IQAIR_KEY: ${{ secrets.IQAIR_KEY }}
+          WAQI_TOKEN: ${{ secrets.WAQI_TOKEN }}
+          OPENAQ_KEY: ${{ secrets.OPENAQ_KEY }}
+        run: python3 scripts/fetch.py /tmp/data.json
+      - name: Опубликовать в ветку data
+        run: |
+          cd /tmp && mkdir pub && cd pub && git init -q -b data
+          cp /tmp/data.json .
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" add data.json
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Данные $(date -u +%FT%TZ)"
+          git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
