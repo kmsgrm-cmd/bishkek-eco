@@ -168,6 +168,9 @@ function forecast(st, sens, now) {
   for (const s of sens || []) if (s.pm25_24h != null) all[s.id] = { p: s.pm25_24h, h: s.hum_24h };
   const s24 = Object.entries(all).filter(([id, v]) => bad[String(id)] == null && !((v.h ?? rh24 ?? 0) > 85)).map(([, v]) => v.p);
   const sens24 = s24.length >= 2 ? median(s24) : null, iq = iqair24(st, now), iq24 = iq ? iq.pm : null;
+  // Пока IQAir работает, но его суточное среднее ещё не набралось (нужно 12 часов), поправка держалась бы на одних датчиках,
+  // а их сутки бывают перекошены тяжёлой ночью. Такой прогноз не показываем: ждём обоих источников.
+  if (iq24 == null && st.slow?.iqair && st.slow.iqair_ok !== false) return { made: new Date(H).toISOString().slice(0, 13) + ':00Z', wait: 'iqair24', n_iq: (st.iqh || []).filter(x => now - x[0] < 24 * HOUR).length, hours: [] };
   const meas = median([sens24, iq24].filter(x => x != null));
   const c24 = [...Array(24)].map((_, i) => cams[H - i * HOUR]).filter(x => x != null), cams24 = c24.length >= 18 ? mean(c24) : null;
   if (meas == null || !(cams24 > 0)) return null;
