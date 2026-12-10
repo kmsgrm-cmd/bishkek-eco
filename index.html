@@ -115,7 +115,7 @@ html{scroll-padding-top:60px}
   <div class="grid" id="pollut"></div>
   <p class="note">Доля от суточной нормы ВОЗ 2021 года (для озона — от восьмичасовой). Источник — модель CAMS через Open-Meteo, шаг сетки около 10 км.</p>
   <h3>Датчики и станции</h3>
-  <p class="note">Показаны только исправные датчики. Не показываются датчики, которые при влажности выше 85% принимают капли воды за пыль, и датчики, чьи показания втрое и более чем на 25 мкг/м³ выше остальных.</p>
+  <p class="note">Показаны только исправные датчики. Не показываются датчики, которые при влажности выше 85% принимают капли воды за пыль, датчики, которые по истории за многие недели устойчиво завышают или занижают показания, и датчики с явным сбоем прямо сейчас.</p>
   <div class="scroll"><table class="stack" id="scTab"></table></div>
   <p class="note" id="scHidden"></p>
 </div></section>
@@ -408,14 +408,14 @@ function render(D,live){
   :all.filter(r=>r.v.P2!=null).map(r=>({...r,h:hum[r.la+','+r.lo],d:km(r.la,r.lo),st:street(r.la,r.lo)}))).filter(r=>Date.now()-new Date(scTime(r.ts)).getTime()<3*36e5);pm.sort((a,b)=>a.d-b.d);
  // достоверность. 1) Датчики, которые по истории за многие недели устойчиво завышают или занижают показания
  // относительно соседних (список считает ночной расчёт модели), исключаются всегда: так они не «мигают».
- // 2) Влажность выше 85%: дешёвые датчики принимают капли за пыль. 3) Резкий выброс прямо сейчас: втрое и
- // более чем на 25 мкг/м³ выше медианы остальных, причём в «остальных» учитывается и индекс IQAir со станций.
+ // 2) Влажность выше 85%: дешёвые датчики принимают капли за пыль. 3) Явный сбой прямо сейчас: вчетверо и
+ // более чем на 50 мкг/м³ выше медианы остальных, причём в «остальных» учитывается и индекс IQAir со станций.
  const BAD=(D.mdl&&D.mdl.bad_sensors&&!Array.isArray(D.mdl.bad_sensors))?D.mdl.bad_sensors:{};
  const iqPm=X.iqair&&Date.now()-new Date(X.iqair.ts).getTime()<3*36e5?pmAqi(X.iqair.aqi):null;
  for(const r of pm){const b=BAD[String(r.id)];
   r.why=b!=null?(b>1?`постоянно завышает показания (в среднем в ${nf(b,1)} раза выше соседних)`:`постоянно занижает показания (в среднем в ${nf(1/b,1)} раза ниже соседних)`)
    :r.h!=null&&r.h>85?'сбит высокой влажностью':null}
- {const base=pm.filter(r=>!r.why);for(const r of base){const vot=base.filter(o=>o!==r).map(o=>o.v.P2).concat(iqPm!=null?[iqPm]:[]);if(vot.length<2)continue;const others=median(vot);if(others>0&&r.v.P2>3*others&&r.v.P2-others>25)r.why='сейчас показывает втрое больше остальных'}}
+ {const base=pm.filter(r=>!r.why);for(const r of base){const vot=base.filter(o=>o!==r).map(o=>o.v.P2).concat(iqPm!=null?[iqPm]:[]);if(vot.length<2)continue;const others=median(vot);if(others>0&&r.v.P2>4*others&&r.v.P2-others>50)r.why='сейчас показывает в четыре с лишним раза больше остальных'}}
  for(const r of pm){if(r.p24!=null&&(r.h24!=null&&r.h24>85))r.bad24=true}
  const ok=pm.filter(r=>!r.why);const scMed=median(ok.map(r=>r.v.P2));
  const oaq=(X.openaq||[]).filter(s=>s.v.pm25);const oaqMed=median(oaq.map(s=>s.v.pm25.v));
