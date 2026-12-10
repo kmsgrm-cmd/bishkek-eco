@@ -408,7 +408,6 @@ function satDraw(){if(!SATOK)return;const avail=Object.keys(SATOK).map(Number).s
  $('satSrc').innerHTML=SATOK[satDay].map(i=>`<button type="button" data-s="${i}" aria-pressed="${i===satSrc}">${esc(SATS[i][1].split(',')[0])}</button>`).join('')}
 $('satDays').addEventListener('click',e=>{const b=e.target.closest('button');if(b){satDay=+b.dataset.d;satDraw()}});
 $('satSrc').addEventListener('click',e=>{const b=e.target.closest('button');if(b){satSrc=+b.dataset.s;satDraw()}});
-satInit();setInterval(satInit,3*36e5);
 
 function render(D,live){
  const aq=D.aq.current,fc=D.fc,X=D.ext||{};
@@ -586,7 +585,7 @@ function render(D,live){
   else if(!R.length)$('rad').textContent='Свежих замеров Safecast в радиусе 30 км от Бишкека за последние два года нет; последние открытые данные относятся к 2019 году.';
   else{const usv=R.map(m=>m.u==='usv'?m.v:m.v/334);const md=median(usv);const lastT=R.map(m=>m.ts).sort().pop();$('rad').textContent=`Safecast: ${R.length} ${plural(R.length,'замер','замера','замеров')} за два года, обычно около ${nf(md,2)} мкЗв/ч (последний — ${fmtUTC(lastT,{day:'numeric',month:'long',year:'numeric'})}). Нормальный фон — до 0,3 мкЗв/ч.`}});
  // статус
- const keys=Object.keys(live).filter(k=>NAMES[k]&&!(k==='sc'&&AVG)),fail=keys.filter(k=>!live[k]);
+ const keys=Object.keys(live).filter(k=>NAMES[k]&&!(k==='sc'&&AVG)),fail=keys.filter(k=>live[k]===false);
  const extAge=X.t?(Date.now()-new Date(X.t).getTime())/36e5:null;
  $('dot').className='dot'+(fail.length||extAge==null||extAge>1.5?'':' live');
  const tnow=new Date().toLocaleTimeString('ru-RU',{timeZone:TZ,hour:'2-digit',minute:'2-digit'});
@@ -599,12 +598,20 @@ function render(D,live){
 
 const EMPTY={fc:{current:{},hourly:{time:[]},daily:{time:[]}},aq:{current:{},hourly:{time:[],pm2_5:[]}},cities:[],ext:null,osm:null,prof:null,mdl:null,usgs:[],emsc:[],sc:[],fl:{time:[],river_discharge:[]}};
 const NAMES={fc:'прогноз погоды',aq:'расчёт загрязнения',cities:'сравнение городов',ext:'приборы и датчики',usgs:'каталог землетрясений USGS',emsc:'каталог землетрясений EMSC',sc:'дворовые датчики (запасной канал)',fl:'расчёт расхода реки'};
+// Сначала показываем главное: ждём сборщик данных и быстрые источники (не дольше 3 секунд),
+// а то, что отвечает долго (например, дворовые датчики напрямую), дорисовываем, когда придёт.
+const SLOW=['sc'];let firstDraw=true;
 async function load(){
  $('stat').textContent='Загрузка данных…';
- const keys=Object.keys(URLS),res=await Promise.allSettled(keys.map(k=>k==='ext'?getExt():get(URLS[k]())));
- const D={},live={};
- keys.forEach((k,i)=>{let v=null;if(res[i].status==='fulfilled'){try{v=NORM[k](res[i].value)}catch(e){v=null}}live[k]=!!v;D[k]=v||EMPTY[k]});
- try{render(D,live)}catch(e){console.error(e);$('stat').textContent='Ошибка отображения: '+e.message}
+ const keys=Object.keys(URLS),D={...EMPTY},live={};let drawn=false,late=null;
+ const draw=()=>{try{render(D,live)}catch(e){console.error(e);$('stat').textContent='Ошибка отображения: '+e.message}
+  if(firstDraw){firstDraw=false;satInit();setInterval(satInit,3*36e5)}};
+ const ps=keys.map(k=>(k==='ext'?getExt():get(URLS[k]())).then(v=>{v=NORM[k](v);if(!v)throw new Error('пусто');D[k]=v;live[k]=true},()=>{live[k]=false})
+  .finally(()=>{if(drawn){clearTimeout(late);late=setTimeout(draw,300)}}));
+ const core=Promise.all(keys.map((k,i)=>SLOW.includes(k)?null:ps[i]));
+ await Promise.all([ps[keys.indexOf('ext')],Promise.race([core,new Promise(r=>setTimeout(r,3000))])]);
+ drawn=true;draw();
+ await Promise.all(ps);
  return keys.some(k=>live[k])}
 $('refresh').addEventListener('click',load);
 load();setInterval(load,10*60*1000);
