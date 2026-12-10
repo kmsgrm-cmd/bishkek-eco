@@ -117,6 +117,15 @@ try:
             out["districts"].append({"name": key + " район", "rings": rr})
 except Exception as e:
     print("районы не получены:", e)
+# границы районов меняются редко: если Overpass их не отдал, оставляем прежние, чтобы районы не пропали со страницы
+if len(out["districts"]) < len(DISTRICTS):
+    try:
+        old = json.load(open(sys.argv[1], encoding="utf-8")).get("districts") or []
+        if len(old) > len(out["districts"]):
+            out["districts"] = old
+            print("районы взяты из прежнего файла")
+    except Exception:
+        pass
 
 # убираем повторы: одно и то же место бывает в OSM и точкой «жилмассив», и точкой «новостройка»
 import re, math
