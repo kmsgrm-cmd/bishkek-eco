@@ -159,8 +159,31 @@ def sensors():
     return res
 
 
+def pm_aqi(x):
+    """PM2.5 по индексу US AQI (EPA, 2024), обратный пересчёт."""
+    for a, b, i, j in [(0, 9, 0, 50), (9.1, 35.4, 51, 100), (35.5, 55.4, 101, 150), (55.5, 125.4, 151, 200), (125.5, 225.4, 201, 300), (225.5, 325.4, 301, 500)]:
+        if x <= j:
+            return a + (x - i) * (b - a) / (j - i)
+    return 325
+
+
+def iqair_hist(cur):
+    """Почасовая история IQAir за сутки: берётся из прошлого файла и дополняется текущим значением."""
+    prev = safe("iqair history", lambda: json.load(open(OUT, encoding="utf-8")).get("iqair_hist")) or []
+    now = datetime.now(timezone.utc)
+    age = lambda ts: (now - datetime.fromisoformat(ts.replace("Z", "+00:00"))).total_seconds()
+    h = {x[0]: x[1] for x in prev if age(x[0]) < 25 * 3600}
+    if cur and cur.get("ts"):
+        h[cur["ts"]] = cur["aqi"]
+    return sorted([k, v] for k, v in h.items())
+
+
+IQ = safe("iqair", iqair)
+IQH = safe("iqair_hist", lambda: iqair_hist(IQ)) or []
+_day = [v for k, v in IQH if (datetime.now(timezone.utc) - datetime.fromisoformat(k.replace("Z", "+00:00"))).total_seconds() < 24 * 3600]
 data = {"t": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "sensors": safe("sensors", sensors), "iqair": safe("iqair", iqair), "waqi": safe("waqi", waqi), "waqi_cities": safe("waqi_cities", waqi_cities), "openaq": safe("openaq", openaq),
+        "sensors": safe("sensors", sensors), "iqair": IQ, "iqair_hist": IQH,
+        "iqair_24h": {"pm": round(statistics.mean(pm_aqi(v) for v in _day), 1), "n": len(_day)} if len(_day) >= 12 else None, "waqi": safe("waqi", waqi), "waqi_cities": safe("waqi_cities", waqi_cities), "openaq": safe("openaq", openaq),
         "safecast": safe("safecast", safecast), "winters": safe("winters", winters)}
 with open(OUT, "w", encoding="utf-8") as f:
     json.dump(data, f, ensure_ascii=False, separators=(",", ":"))

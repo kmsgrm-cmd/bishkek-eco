@@ -44,6 +44,8 @@ jobs:
               gh api -X POST "repos/$REPO/actions/workflows/$w/dispatches" -f ref=main || true
             fi
           done
+          # прошлый файл нужен, чтобы продолжить почасовую историю IQAir за сутки
+          curl -fsS "https://raw.githubusercontent.com/${REPO}/data/data.json" -o /tmp/data.json || rm -f /tmp/data.json
           start=$(date +%s)
           for i in $(seq 0 10); do
             target=$(( start + i * 1800 ))

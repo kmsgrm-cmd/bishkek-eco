@@ -45,6 +45,15 @@ async function sampleSensors(st, now) {
   for (const id in buf) { buf[id].s = buf[id].s.filter(x => now - x[0] < 25 * 36e5); if (!buf[id].s.length) delete buf[id]; }
 }
 
+// Суточное среднее считается как среднее почасовых средних: так перерывы в связи не перекашивают результат
+// в сторону часов, когда датчик передавал чаще. Нужны данные хотя бы за 18 часов из 24.
+function dayMean(h24, i) {
+  const byH = {};
+  for (const x of h24) if (x[i] != null) (byH[Math.floor(x[0] / 36e5)] ||= []).push(x[i]);
+  const hm = Object.values(byH).map(mean);
+  return hm.length >= 18 ? r1(mean(hm)) : null;
+}
+
 function sensorAverages(st, now) {
   const out = [];
   for (const [id, b] of Object.entries(st.buf || {})) {
@@ -52,11 +61,18 @@ function sensorAverages(st, now) {
     if (h1.length < 3) continue; // меньше трёх замеров за час — среднее ненадёжно
     const col = (a, i) => a.map(x => x[i]).filter(x => x != null);
     out.push({ id: +id, la: b.la, lo: b.lo, ts: scTs(h1[h1.length - 1][0]), pm25: r1(mean(col(h1, 1))), pm10: r1(mean(col(h1, 2))),
-      hum: r1(mean(col(h1, 3))), n1: h1.length,
-      // суточное среднее — только если за сутки набралось не меньше двух третей замеров
-      pm25_24h: h24.length >= 190 ? r1(mean(col(h24, 1))) : null, hum_24h: h24.length >= 190 ? r1(mean(col(h24, 3))) : null });
+      hum: r1(mean(col(h1, 3))), n1: h1.length, pm25_24h: dayMean(h24, 1), hum_24h: dayMean(h24, 3) });
   }
   return out;
+}
+
+// PM2.5 по индексу US AQI (EPA, 2024) — обратный пересчёт, как на странице
+const BP = [[0, 9, 0, 50], [9.1, 35.4, 51, 100], [35.5, 55.4, 101, 150], [55.5, 125.4, 151, 200], [125.5, 225.4, 201, 300], [225.5, 325.4, 301, 500]];
+const pmAqi = x => { for (const [a, b, i, j] of BP) if (x <= j) return a + (x - i) * (b - a) / (j - i); return 325; };
+// Суточное среднее IQAir: копим почасовые значения (IQAir обновляет индекс раз в час), нужно не меньше 12 часов
+function iqair24(st, now) {
+  const h = (st.iqh || []).filter(x => now - x[0] < 24 * 36e5);
+  return h.length >= 12 ? { pm: r1(mean(h.map(x => pmAqi(x[1])))), n: h.length } : null;
 }
 
 // ---------- IQAir, WAQI ----------
@@ -115,6 +131,11 @@ async function tick(env) {
   if (full) {
     const [iq, wq] = await Promise.all([safe('iqair', () => iqair(env)), safe('waqi', () => waqi(env))]);
     st.slow = { t: now, iqair: iq ?? st.slow?.iqair ?? null, waqi: wq ?? st.slow?.waqi ?? null, iqair_ok: iq !== undefined };
+    if (iq && iq.ts) { // почасовая история IQAir за сутки, без повторов одного и того же часа
+      const t = Date.parse(iq.ts);
+      st.iqh = (st.iqh || []).filter(x => x[0] !== t && now - x[0] < 25 * 36e5);
+      st.iqh.push([t, iq.aqi]);
+    }
   }
   if (env.WAQI_TOKEN) { // два города за раз, по кругу
     const names = Object.keys(CITIES), i = Math.floor(now / 3e5) % 5;
@@ -129,7 +150,7 @@ async function tick(env) {
   const cities = Object.fromEntries(Object.entries(st.cities || {}).map(([k, v]) => [k, now - v.t < 3 * 36e5 ? v : { aqi: null, n: 0, station: '' }]));
   const sens = sensorAverages(st, now);
   st.data = { t: new Date(now).toISOString().slice(0, 19) + '+00:00', src: 'cloudflare', sensors: sens.length ? sens : null,
-    iqair: st.slow?.iqair ?? null, waqi: st.slow?.waqi ?? null, waqi_cities: Object.keys(cities).length ? cities : null,
+    iqair: st.slow?.iqair ?? null, iqair_24h: iqair24(st, now), waqi: st.slow?.waqi ?? null, waqi_cities: Object.keys(cities).length ? cities : null,
     openaq: [], safecast: st.daily?.safecast ?? null, winters: st.daily?.winters ?? null, errors: [...errors] };
   await env.KV.put('state', JSON.stringify(st));
 }
