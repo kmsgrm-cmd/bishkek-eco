@@ -114,15 +114,24 @@ def city_series(hist):
     """Городской PM2.5 по дням: медиана исправных датчиков.
     Датчик, который за последние 30 дней с данными в среднем вдвое выше или вдвое ниже остальных, считается
     неисправным и исключается целиком: одиночные «сумасшедшие» дни иначе сбивают модель сильнее всего."""
-    ratios = {}
-    # смотрим на последние 30 дней с данными: починенный датчик вернётся на сайт примерно через две недели
-    for d, r in [(d, hist[d]) for d in sorted(k for k, v in hist.items() if isinstance(v, dict) and "s" in v)[-30:]]:
-        for sid, v in r["s"].items():
-            others = [x for k, x in r["s"].items() if k != sid]
-            if len(others) >= 2 and statistics.median(others) > 0:
-                ratios.setdefault(sid, []).append(v / statistics.median(others))
-    bad = {sid for sid, rs in ratios.items() if len(rs) >= 5 and not (0.5 <= statistics.median(rs) <= 2)}
-    bad_r = {sid: round(statistics.median(ratios[sid]), 2) for sid in bad}
+    recent = [hist[d] for d in sorted(k for k, v in hist.items() if isinstance(v, dict) and "s" in v)[-30:]]
+    bad, bad_r = set(), {}
+    # по одному: самый сильно отклоняющийся датчик исключается, затем сравнение пересчитывается без него,
+    # иначе сильно завышающий датчик тянет «медиану соседей» вверх и исправные выглядят заниженными
+    while True:
+        ratios = {}
+        for r in recent:
+            sv = {k: x for k, x in r["s"].items() if k not in bad}
+            for sid, v in sv.items():
+                others = [x for k, x in sv.items() if k != sid]
+                if len(others) >= 2 and statistics.median(others) > 0 and v > 0:
+                    ratios.setdefault(sid, []).append(v / statistics.median(others))
+        cand = {sid: statistics.median(rs) for sid, rs in ratios.items() if len(rs) >= 5}
+        out_ = {sid: m for sid, m in cand.items() if not (0.5 <= m <= 2)}
+        if not out_:
+            break
+        worst = max(out_, key=lambda k: abs(math.log(out_[k])))
+        bad.add(worst); bad_r[worst] = round(out_[worst], 2)
     print("неисправные датчики:", bad_r, file=sys.stderr)
     out = {}
     for d, r in hist.items():
