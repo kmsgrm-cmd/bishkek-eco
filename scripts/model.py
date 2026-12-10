@@ -21,8 +21,8 @@ TZ = timezone(timedelta(hours=6))
 HIST, MODEL, LOG = "history.json", "model.json", "forecast_log.json"
 # отопительные сезоны: модель учится только на них, летом смог устроен иначе
 SEASONS = [(date(2024, 10, 15), date(2025, 3, 31)), (date(2025, 10, 15), date(2026, 3, 31)), (date(2026, 10, 15), date(2027, 3, 31))]
-FEATS = ["lblh", "wind", "inv", "rain", "t2m", "lcams"]
-LAMBDA = 2.0
+FEATS = ["lblh", "wind", "inv", "rain", "t2m"]
+LAMBDA = 5.0
 
 
 def get(url, timeout=60, raw=False):
@@ -104,17 +104,34 @@ def measured(days):
                 H.update(hourly(jobs[("h", sid, d)].result(), "humidity"))
         for d in days:
             vals = [v for (dd, h), v in P.items() if dd == d and not (H.get((dd, h), 0) > 85) and 0 <= v < 1000]
-            if len(vals) >= 16:  # не меньше двух третей суток
+            if len(vals) >= 12:  # не меньше половины суток
                 per_day[d][sid] = statistics.mean(vals)
+    print(f"датчиков: {len(pm)}", file=sys.stderr)
+    return {d: {str(k): round(v, 1) for k, v in sv.items()} for d, sv in per_day.items() if sv}
+
+
+def city_series(hist):
+    """Городской PM2.5 по дням: медиана исправных датчиков.
+    Датчик, который на протяжении всей истории в среднем вдвое выше или вдвое ниже остальных, считается
+    неисправным и исключается целиком: одиночные «сумасшедшие» дни иначе сбивают модель сильнее всего."""
+    ratios = {}
+    for d, r in hist.items():
+        if not isinstance(r, dict) or "s" not in r:
+            continue
+        for sid, v in r["s"].items():
+            others = [x for k, x in r["s"].items() if k != sid]
+            if len(others) >= 2 and statistics.median(others) > 0:
+                ratios.setdefault(sid, []).append(v / statistics.median(others))
+    bad = {sid for sid, rs in ratios.items() if len(rs) >= 5 and not (0.5 <= statistics.median(rs) <= 2)}
+    print("неисправные датчики:", {sid: round(statistics.median(ratios[sid]), 2) for sid in bad}, file=sys.stderr)
     out = {}
-    for d, s in per_day.items():
-        v = list(s.values())
-        # аномальные датчики: втрое выше медианы остальных
-        ok = [x for i, x in enumerate(v) if len(v) < 3 or x <= 3 * statistics.median(v[:i] + v[i + 1:])]
-        if len(ok) >= 2:
-            out[d] = {"pm": round(statistics.median(ok), 1), "n": len(ok)}
-    print(f"датчиков: {len(pm)}, дней с измерениями: {len(out)} из {len(days)}", file=sys.stderr)
-    return out
+    for d, r in hist.items():
+        if not isinstance(r, dict) or "s" not in r or "lblh" not in r:
+            continue
+        v = [x for k, x in r["s"].items() if k not in bad]
+        if len(v) >= 2:
+            out[d] = {**{k: x for k, x in r.items() if k != "s"}, "pm": round(statistics.median(v), 1), "n": len(v)}
+    return out, sorted(bad)
 
 
 # ---------- погода и CAMS ----------
@@ -176,7 +193,7 @@ def solve(A, b):
 
 def fit(rows):
     X = [[r[f] for f in FEATS] for r in rows]
-    y = [math.log(r["pm"]) for r in rows]
+    y = [r["y"] for r in rows]
     mu = [statistics.mean(c) for c in zip(*X)]
     sd = [statistics.pstdev(c) or 1 for c in zip(*X)]
     Z = [[(x - m) / s for x, m, s in zip(row, mu, sd)] for row in X]
@@ -192,7 +209,7 @@ def fit(rows):
 
 def predict(m, f):
     z = [(f[k] - mu) / sd for k, mu, sd in zip(m["feats"], m["mu"], m["sd"])]
-    # поправка на смещение при обратном переходе от логарифма: прогноз медианы, а не среднего
+    # множитель к базовому прогнозу (CAMS × поправка по последнему измеренному дню)
     return math.exp(m["b0"] + sum(w * zi for w, zi in zip(m["w"], z)))
 
 
@@ -213,6 +230,8 @@ def cat(a):
 def main():
     today = datetime.now(TZ).date()
     hist = load(HIST, {})
+    if hist.get("_v") != 2:  # формат истории изменился: храним показания каждого датчика отдельно
+        hist = {"_v": 2}
     want = [d.isoformat() for a, b in SEASONS for d in (a + timedelta(days=i) for i in range((min(b, today - timedelta(days=1)) - a).days + 1))]
     # недавние дни пересчитываем: архив за них мог дополниться
     recent = {(today - timedelta(days=i)).isoformat() for i in range(1, 4)}
@@ -227,39 +246,46 @@ def main():
                 met.update(safe(met_history, s, e) or {})
         for d in todo:
             if d in meas and d in met:
-                hist[d] = {**meas[d], **{k: round(v, 4) for k, v in met[d].items()}}
+                hist[d] = {"s": meas[d], **{k: round(v, 4) for k, v in met[d].items()}}
             elif d not in hist:
                 hist[d] = None  # чтобы не качать заново пустые дни; пересчитаются, если попадут в «недавние»
     json.dump(hist, open(HIST, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 
-    days = sorted(d for d, r in hist.items() if r)
-    rows = [dict(hist[d], d=d) for d in days]
+    series, bad = city_series(hist)
+    days = sorted(series)
+    rows = [dict(series[d], d=d) for d in days]
     print(f"дней с полными данными: {len(rows)}", file=sys.stderr)
 
-    # проверка «вперёд по времени»: каждый день прогнозируется моделью, обученной только на прошлом
+    # Модель уточняет нынешний прогноз, а не заменяет его: базовый прогноз = CAMS × поправка по последнему
+    # измеренному дню, а погода объясняет, во сколько раз факт отличается от базового. Если погодной связи
+    # нет, гребневая регрессия сводит множитель к единице, и прогноз остаётся прежним.
+    byd = {r["d"]: r for r in rows}
+    for r in rows:
+        prev = byd.get((date.fromisoformat(r["d"]) - timedelta(days=1)).isoformat())
+        if prev and prev["cams"] > 0 and r["cams"] > 0:
+            r["base"] = r["cams"] * min(6, max(1, prev["pm"] / prev["cams"]))
+            r["y"] = math.log(r["pm"] / r["base"])
+    rows_y = [r for r in rows if "y" in r]
     err_m, err_b, hit_m, hit_b, n = [], [], 0, 0, 0
-    for i, r in enumerate(rows):
-        past = [x for x in rows[:i] if x["d"] < r["d"]]
-        prev = next((x for x in reversed(past) if (date.fromisoformat(r["d"]) - date.fromisoformat(x["d"])).days == 1), None)
-        if len(past) < 30 or not prev:
+    for i, r in enumerate(rows_y):
+        past = rows_y[:i]
+        if len(past) < 30:
             continue
         m = fit(past)
-        pm_m = predict(m, r)
-        k = min(6, max(1, prev["pm"] / prev["cams"]))
-        pm_b = r["cams"] * k
+        pm_m, pm_b = r["base"] * predict(m, r), r["base"]
         a, am, ab = aqi(r["pm"]), aqi(pm_m), aqi(pm_b)
         err_m.append(abs(am - a)); err_b.append(abs(ab - a))
         hit_m += cat(am) == cat(a); hit_b += cat(ab) == cat(a); n += 1
-    model = fit(rows) if len(rows) >= 20 else None
-    out = {"date": today.isoformat(), "days": len(rows), "period": [days[0], days[-1]] if days else None, "model": model}
+    model = fit(rows_y) if len(rows_y) >= 20 else None
+    out = {"date": today.isoformat(), "days": len(rows_y), "bad_sensors": bad, "period": [days[0], days[-1]] if days else None, "model": model}
     if n:
         out["check"] = {"n": n, "mae_model": round(statistics.mean(err_m), 1), "mae_base": round(statistics.mean(err_b), 1),
                         "hit_model": round(hit_m / n, 3), "hit_base": round(hit_b / n, 3)}
-        out["use"] = out["check"]["mae_model"] < out["check"]["mae_base"]
+        c = out["check"]
+        out["use"] = c["mae_model"] < c["mae_base"] and c["hit_model"] >= c["hit_base"] - 0.02
     else:
         out["use"] = False
     if model:
-        # чувствительность в понятных единицах: во сколько раз меняется PM2.5
         sd = dict(zip(model["feats"], model["sd"])); w = dict(zip(model["feats"], model["w"]))
         out["effects"] = {"inv_plus5C": round(math.exp(w["inv"] / sd["inv"] * 5), 2),
                           "wind_plus1ms": round(math.exp(w["wind"] / sd["wind"] * 1), 2),
@@ -279,9 +305,9 @@ def main():
         if d in fc and model and k:
             log["entries"] = [e for e in log["entries"] if not (e["made"] == today.isoformat() and e["for"] == d)]
             log["entries"].append({"made": today.isoformat(), "for": d, "lead": h,
-                                   "model": round(predict(model, fc[d]), 1), "base": round(fc[d]["cams"] * k, 1), "cams": fc[d]["cams"]})
+                                   "model": round(fc[d]["cams"] * k * predict(model, fc[d]), 1), "base": round(fc[d]["cams"] * k, 1), "cams": fc[d]["cams"]})
     for e in log["entries"]:
-        r = hist.get(e["for"])
+        r = series.get(e["for"])
         if r:
             e["fact"] = r["pm"]
     log["entries"] = sorted(log["entries"], key=lambda e: (e["for"], e["lead"]))[-400:]
