@@ -1,0 +1,59 @@
+// Автотест текстов страницы: отрисовывает страницу для каждого часа суток при разных уровнях смога и сбоях
+// источников и проверяет тексты правилами здравого смысла (tests/rules.mjs).
+// Запуск: node tests/check_texts.mjs [--quick] [--dump час,индекс[,ключ=значение...]]
+import { buildPage, openBrowser, renderScenario } from './render.mjs';
+import { check } from './rules.mjs';
+const plural = (n, a, b, c) => { const m = n % 100, k = n % 10; return m > 10 && m < 20 ? c : k === 1 ? a : k >= 2 && k <= 4 ? b : c; };
+const states = n => `${n} ${plural(n, 'состояние', 'состояния', 'состояний')} страницы`;
+
+const args = process.argv.slice(2);
+const html = buildPage(), browser = await openBrowser();
+
+if (args[0] === '--dump') {
+  const [h, a, ...kv] = args[1].split(','), o = { hour: +h, aqi: +a };
+  for (const x of kv) { const [k, v] = x.split('='); o[k] = v === 'false' ? false : v === 'null' ? null : isNaN(+v) ? v : +v; }
+  const r = await renderScenario(browser, html, o);
+  console.log(JSON.stringify(r.T, null, 1)); console.log(check(r.T, r.S, o), r.errors, r.overflow);
+  await browser.close(); process.exit(0);
+}
+
+const LEVELS = [30, 80, 130, 180, 250, 350];
+const HOURS = [...Array(24)].map((_, i) => i);
+const cases = [];
+for (const hour of args.includes('--quick') ? [0, 7, 9, 13, 15, 17, 19, 23] : HOURS) {
+  for (const aqi of LEVELS) cases.push({ hour, aqi });
+  // источники сильно расходятся: IQAir намного выше датчиков и наоборот
+  cases.push({ hour, aqi: 80, iq: 180 }, { hour, aqi: 160, iq: 95 });
+  // нет одного из источников
+  cases.push({ hour, aqi: 130, iq: null }, { hour, aqi: 130, sensors: false });
+  // нет почасового прогноза: не пришёл, устарел, ждёт суточного IQAir
+  cases.push({ hour, aqi: 130, fch: 'none' }, { hour, aqi: 180, fch: 'stale' }, { hour, aqi: 130, fch: 'wait', iq24: false });
+  // ветрено; минуты в начале часа
+  cases.push({ hour, aqi: 130, weather: 'windy', minute: 2 });
+}
+// вёрстка на телефоне шириной 360 px — при длинных и коротких числах
+cases.push({ hour: 15, aqi: 350, layout: true, iq: 95 }, { hour: 9, aqi: 30, layout: true }, { hour: 21, aqi: 180, layout: true, fch: 'wait', iq24: false });
+// всё отказало
+cases.push({ hour: 12, aqi: 100, ext: false }, { hour: 20, aqi: 100, ext: false, fch: 'none' });
+
+const out = new Map();
+let n = 0;
+const PAR = 6;
+for (let i = 0; i < cases.length; i += PAR) {
+  await Promise.all(cases.slice(i, i + PAR).map(async o => {
+    const r = await renderScenario(browser, html, o);
+    const v = check(r.T, r.S, o);
+    for (const e of r.errors) v.push({ rule: 'ошибка в скрипте', msg: e });
+    for (const e of r.overflow) v.push({ rule: 'вёрстка на узком экране', msg: e });
+    for (const e of v) { const k = e.rule; if (!out.has(k)) out.set(k, []); out.get(k).push(`${JSON.stringify(o)} — ${e.msg}`); }
+    n++;
+  }));
+}
+await browser.close();
+if (!out.size) { console.log(`Проверено ${states(n)}: нарушений нет.`); process.exit(0); }
+for (const [k, v] of out) {
+  console.log(`\n✗ ${k}: ${v.length}`);
+  for (const x of [...new Set(v)].slice(0, args.includes('--all') ? 1e9 : 6)) console.log('   ' + x);
+}
+console.log(`\nПроверено ${states(n)}, нарушений: ${[...out.values()].reduce((a, v) => a + v.length, 0)}.`);
+process.exit(1);
