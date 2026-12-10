@@ -514,23 +514,29 @@ function render(D,live){
  const locMs=s=>new Date(s+':00+06:00').getTime();
  // самое чистое окно в 2 часа и самое грязное в 3 часа (днём и вечером, с 7 до 23)
  const win=(n,worst)=>{let b=null;for(let i=0;i+n<=FHH.length;i++){const w=FHH.slice(i,i+n);if(w.some(x=>x.lh<7||x.lh>22))continue;const m=w.reduce((a,x)=>a+x.pm,0)/n;if(!b||(worst?m>b.m:m<b.m))b={m,from:w[0].ms,to:w[n-1].ms+36e5}}return b};
+ // во сколько раз замеры в этот час суток обычно отличаются от расчёта CAMS, относительно среднего за сутки (как в сборщике)
+ const profShape=P=>{if(!P||!P.measured||!P.model)return null;const r=[...Array(24)].map((_,h)=>P.measured[h]!=null&&P.model[h]>0?P.measured[h]/P.model[h]:null);const sm=r.map((_,h)=>{const w=[-1,0,1].map(d=>r[(h+d+24)%24]).filter(x=>x!=null);return w.length?w.reduce((a,x)=>a+x,0)/w.length:null});const ok=sm.filter(x=>x!=null);if(ok.length<18)return null;const m=ok.reduce((a,x)=>a+x,0)/ok.length;return sm.map(x=>x==null?1:Math.min(2,Math.max(.5,x/m)))};
  const BEST=FHH.length?win(2,false):null,WORST=FHH.length?win(3,true):null;
  // советы
  section('advice',()=>{if(NOMEAS){$('sumAdv').innerHTML='<li>Свежих измерений нет, поэтому советов на сегодня нет.</li>';$('advSub').textContent='Свежих измерений нет, поэтому советов на сегодня не даём. Общие советы — в разделе «Как защититься от смога».';$('adv').innerHTML='';return}const L=lvl(med),
   // для детей и уязвимых групп: если источники расходятся на целый уровень, советы — по худшему из них
   Lw=lvl(hi)>lvl(lo)?Math.max(L,lvl(hi)):L,aH=D.aq.hourly,fH=fc.hourly,nowS=nowLocal();
   const ia=aH.time.indexOf(nowS),iw=fH.time.indexOf(nowS);
-  let best=null;if(ia>=0)for(let k=0;k<=24;k++){const i=ia+k,t=aH.time[i];if(!t)break;const h=+t.slice(11,13);if(h<7||h>22)continue;const b=iw>=0?fH.boundary_layer_height?.[iw+k]:null;const score=aH.pm2_5[i]-(b||0)/50;if(!best||score<best.s)best={s:score,t,pm:aH.pm2_5[i]}}
+  // Запасной путь, когда почасового прогноза нет: расчёт CAMS, поправленный на то, как замеры во дворах обычно
+  // отличаются от него в каждый час суток (profile.json). Без поправки CAMS считает чистым полдень и ранний вечер,
+  // а по замерам смог сильнее всего около 16:00.
+  const SH=profShape(D.prof);
+  let best=null;if(ia>=0)for(let k=0;k<=24;k++){const i=ia+k,t=aH.time[i];if(!t)break;const h=+t.slice(11,13);if(h<7||h>22||aH.pm2_5[i]==null)continue;const pm=aH.pm2_5[i]*(SH?SH[h]:1);if(!best||pm<best.pm)best={t,pm}}
   // проветривание: при плохом воздухе прямо говорим «сейчас не открывайте» и называем ближайшее время,
   // когда станет заметно чище (хотя бы на 20% меньше мелкой пыли, чем сейчас, по тому же расчёту)
-  const curPM=BEST&&FHH.length?FHH[0].pm:ia>=0?aH.pm2_5[ia]:null,bestPM=BEST?BEST.m:best?best.pm:null,bestFrom=BEST?BEST.from:best?locMs(best.t):null;
+  const curPM=BEST&&FHH.length?FHH[0].pm:ia>=0?aH.pm2_5[ia]*(SH?SH[+aH.time[ia].slice(11,13)]:1):null,bestPM=BEST?BEST.m:best?best.pm:null,bestFrom=BEST?BEST.from:best?locMs(best.t):null;
   const better=bestFrom!=null&&bestFrom>Date.now()&&curPM>0&&bestPM<=curPM/1.2,when=better?(BEST?span(BEST.from,BEST.to):atTime(bestFrom)):'';
   const ventOK=Lw<=1?'в любое время.'+(Lw===1&&better?` Чище всего воздух будет ${when}.`:''):'';
   const vent=Lw<=1?'Проветривать можно '+ventOK
    :(Lw<=2?'Сейчас окна лучше не открывать.':'Сейчас не открывайте окна.')+(better?` Проветрите ${Lw<=2?'5–10 минут':'5 минут'} ${when}: воздух будет чище.`:' В ближайшие сутки чище не станет. Если душно, проветрите 5 минут и закройте окна.');
   const lowH=iw>=0?(fH.boundary_layer_height||[]).slice(iw,iw+24).filter(y=>y!=null&&y<200).length:null;
   const A=[
-   ['Проветривание',vent,!better||Lw===0?'':BEST?'Время — по почасовому прогнозу.':'Время — по компьютерному расчёту.'],
+   ['Проветривание',vent,!better||Lw===0?'':BEST?'Время — по почасовому прогнозу, который учитывает замеры во дворах.':SH?'Время — по компьютерному расчёту, поправленному по замерам во дворах за две недели.':'Время — по компьютерному расчёту.'],
    ['Прогулка с детьми',Lw<=0?'Без ограничений.':Lw<=1?'Гулять можно. Детям с астмой лучше не играть подолгу у дорог.':Lw<=2?'Гуляйте не дольше часа, подальше от дорог и частных домов с печами, без беготни: дети дышат чаще и вдыхают больше смога.':Lw<=3?'Не дольше 30 минут, днём и вдали от дорог. Подвижные игры лучше устроить дома.':'Лучше остаться дома.',''],
    ['Спорт на улице',Lw<=0?'Без ограничений.':Lw<=1?'Людям с астмой и болезнями лёгких лучше заменить бег и тяжёлые тренировки спокойной прогулкой.':Lw<=2?'Интенсивные тренировки лучше перенести в зал.':'Только в помещении.',''],
    ['Респиратор',Lw<=1?'Не нужен.':Lw<=2?'Детям старше двух лет, пожилым, беременным и людям с болезнями лёгких и сердца стоит надевать респиратор FFP2 или N95, если они надолго выходят на улицу.':'На улице надевайте респиратор FFP2 или N95, плотно прилегающий к лицу. Медицинская маска от мелких частиц почти не защищает.',''],
