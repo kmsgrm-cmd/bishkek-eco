@@ -1,6 +1,6 @@
 """Собирает данные, для которых нужны ключи или которые тяжело грузить в браузере.
 Ключи берутся из переменных окружения (секреты GitHub Actions), в файл не попадают."""
-import json, os, sys, statistics, urllib.request, urllib.parse
+import json, os, re, sys, statistics, time, urllib.request, urllib.parse
 from datetime import datetime, timezone, timedelta, date
 
 LAT, LON = 42.87, 74.59
@@ -13,12 +13,35 @@ def get(url, headers=None, timeout=40):
         return json.loads(r.read().decode("utf-8"))
 
 
+ERRORS = []  # сбои источников попадают и в журнал запуска, и в data.json, чтобы их было видно со страницы
+
+
 def safe(name, fn):
     try:
         return fn()
     except Exception as e:  # один упавший источник не должен ронять остальные
         print(f"[{name}] ошибка: {type(e).__name__}: {e}", file=sys.stderr)
+        # ключи API в текст ошибки не попадают
+        ERRORS.append(re.sub(r"(key|token)=[^&\s]+", r"\1=…", f"{name}: {type(e).__name__}: {str(e)[:120]}", flags=re.I))
         return None
+
+
+def retry(fn, tries=3):
+    """Большие файлы sensor.community иногда отдаются с обрывом: пробуем ещё раз."""
+    for i in range(tries):
+        try:
+            return fn()
+        except Exception:
+            if i == tries - 1:
+                raise
+            time.sleep(10 * (i + 1))
+
+
+def prev_file():
+    try:
+        return json.load(open(OUT, encoding="utf-8"))
+    except Exception:
+        return {}
 
 
 def iqair():
@@ -142,8 +165,16 @@ def sensors():
             out[s["sensor"]["id"]] = {"ty": s["sensor"]["sensor_type"]["name"], "la": la, "lo": lo, "ts": s["timestamp"],
                                       "v": {v["value_type"]: float(v["value"]) for v in s["sensordatavalues"]}}
         return out
-    h1 = area("https://data.sensor.community/static/v2/data.1h.json")
-    h24 = safe("sensors 24h", lambda: area("https://data.sensor.community/static/v2/data.24h.json")) or {}
+    h1 = retry(lambda: area("https://data.sensor.community/static/v2/data.1h.json"))
+    h24 = safe("sensors 24h", lambda: retry(lambda: area("https://data.sensor.community/static/v2/data.24h.json"))) or {}
+    # если суточный файл так и не загрузился, берём суточные средние из прошлого сбора (не старше двух часов)
+    old = {}
+    pf = prev_file()
+    try:
+        if h24 == {} and pf.get("t") and (datetime.now(timezone.utc) - datetime.fromisoformat(pf["t"])).total_seconds() < 2 * 3600:
+            old = {x["id"]: x for x in pf.get("sensors") or [] if x.get("pm25_24h") is not None}
+    except Exception:
+        old = {}
     def hum(src, la, lo):
         for s in src.values():
             if s["la"] == la and s["lo"] == lo and "humidity" in s["v"]:
@@ -152,10 +183,11 @@ def sensors():
     for sid, s in h1.items():
         if "P2" not in s["v"]:
             continue
-        d = h24.get(sid)
+        d, o = h24.get(sid), old.get(sid)
         res.append({"id": sid, "la": s["la"], "lo": s["lo"], "ts": s["ts"], "pm25": s["v"]["P2"], "pm10": s["v"].get("P1"),
-                    "hum": hum(h1, s["la"], s["lo"]), "pm25_24h": d["v"].get("P2") if d else None,
-                    "hum_24h": hum(h24, s["la"], s["lo"]) if d else None})
+                    "hum": hum(h1, s["la"], s["lo"]),
+                    "pm25_24h": d["v"].get("P2") if d else (o["pm25_24h"] if o else None),
+                    "hum_24h": hum(h24, s["la"], s["lo"]) if d else (o.get("hum_24h") if o else None)})
     return res
 
 
@@ -169,7 +201,7 @@ def pm_aqi(x):
 
 def iqair_hist(cur):
     """Почасовая история IQAir за сутки: берётся из прошлого файла и дополняется текущим значением."""
-    prev = safe("iqair history", lambda: json.load(open(OUT, encoding="utf-8")).get("iqair_hist")) or []
+    prev = prev_file().get("iqair_hist") or []
     now = datetime.now(timezone.utc)
     age = lambda ts: (now - datetime.fromisoformat(ts.replace("Z", "+00:00"))).total_seconds()
     h = {x[0]: x[1] for x in prev if age(x[0]) < 25 * 3600}
@@ -185,6 +217,7 @@ data = {"t": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "sensors": safe("sensors", sensors), "iqair": IQ, "iqair_hist": IQH,
         "iqair_24h": {"pm": round(statistics.mean(pm_aqi(v) for v in _day), 1), "n": len(_day)} if len(_day) >= 12 else None, "waqi": safe("waqi", waqi), "waqi_cities": safe("waqi_cities", waqi_cities), "openaq": safe("openaq", openaq),
         "safecast": safe("safecast", safecast), "winters": safe("winters", winters)}
+data["errors"] = ERRORS
 with open(OUT, "w", encoding="utf-8") as f:
     json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
 print({k: (len(v) if isinstance(v, list) else bool(v)) for k, v in data.items()})

@@ -314,7 +314,7 @@ const plural=(n,a,b,c)=>{const m=n%100,k=n%10;return m>10&&m<20?c:k===1?a:k>=2&&
 const cat=a=>CATS.find(c=>a<=c[0])||CATS[5];
 const lvl=a=>CATS.indexOf(cat(a));
 const WMO={0:'Ясно',1:'Преимущественно ясно',2:'Переменная облачность',3:'Пасмурно',45:'Туман',48:'Изморозь, туман',51:'Морось',53:'Морось',55:'Сильная морось',56:'Ледяная морось',57:'Ледяная морось',61:'Небольшой дождь',63:'Дождь',65:'Сильный дождь',66:'Ледяной дождь',67:'Ледяной дождь',71:'Небольшой снег',73:'Снег',75:'Сильный снег',77:'Снежная крупа',80:'Ливень',81:'Ливень',82:'Сильный ливень',85:'Снегопад',86:'Сильный снегопад',95:'Гроза',96:'Гроза с градом',99:'Гроза с градом'};
-const REG={'KYRGYZSTAN':'Кыргызстан','TAJIKISTAN':'Таджикистан','EASTERN KAZAKHSTAN':'Восточный Казахстан','SOUTHERN KAZAKHSTAN':'Южный Казахстан','EASTERN UZBEKISTAN':'Восточный Узбекистан','UZBEKISTAN':'Узбекистан','SOUTHERN XINJIANG, CHINA':'Южный Синьцзян, Китай','NORTHERN XINJIANG, CHINA':'Северный Синьцзян, Китай','KAZAKHSTAN':'Казахстан','KYRGYZSTAN-XINJIANG BORDER REG.':'Граница Кыргызстана и Синьцзяна','TAJIKISTAN-XINJIANG BORDER REG.':'Граница Таджикистана и Синьцзяна'};
+const REG={'KYRGYZSTAN':'Кыргызстан','TAJIKISTAN':'Таджикистан','EASTERN KAZAKHSTAN':'Восточный Казахстан','SOUTHERN KAZAKHSTAN':'Южный Казахстан','EASTERN UZBEKISTAN':'Восточный Узбекистан','UZBEKISTAN':'Узбекистан','SOUTHERN XINJIANG, CHINA':'Южный Синьцзян, Китай','NORTHERN XINJIANG, CHINA':'Северный Синьцзян, Китай','CENTRAL KAZAKHSTAN':'Центральный Казахстан','NORTHERN AFGHANISTAN':'Северный Афганистан','AFGHANISTAN-TAJIKISTAN BORDER REG.':'Граница Афганистана и Таджикистана','HINDU KUSH REGION, AFGHANISTAN':'Гиндукуш, Афганистан','KAZAKHSTAN-XINJIANG BORDER REG.':'Граница Казахстана и Синьцзяна','LAKE BALKHASH REGION, KAZAKHSTAN':'Район озера Балхаш, Казахстан','KAZAKHSTAN':'Казахстан','KYRGYZSTAN-XINJIANG BORDER REG.':'Граница Кыргызстана и Синьцзяна','TAJIKISTAN-XINJIANG BORDER REG.':'Граница Таджикистана и Синьцзяна'};
 const km=(la,lo)=>{const R=6371,r=Math.PI/180,dl=(la-LAT)*r,dn=(lo-LON)*r,a=Math.sin(dl/2)**2+Math.cos(LAT*r)*Math.cos(la*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(a))};
 const fmtUTC=(t,o={day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})=>new Date(t).toLocaleString('ru-RU',{timeZone:TZ,...o});
 const fmtLoc=s=>s?s.slice(8,10)+'.'+s.slice(5,7)+' '+s.slice(11,16):'—';
@@ -468,18 +468,20 @@ function render(D,live){
  const win=(n,worst)=>{let b=null;for(let i=0;i+n<=FHH.length;i++){const w=FHH.slice(i,i+n);if(w.some(x=>x.lh<7||x.lh>22))continue;const m=w.reduce((a,x)=>a+x.pm,0)/n;if(!b||(worst?m>b.m:m<b.m))b={m,from:w[0].ms,to:w[n-1].ms+36e5}}return b};
  const BEST=FHH.length?win(2,false):null,WORST=FHH.length?win(3,true):null;
  // советы
- section('advice',()=>{if(NOMEAS){$('advSub').textContent='Нет свежих измерений, поэтому советы на сегодня не показаны. Общие рекомендации — в разделе «Что делать».';$('adv').innerHTML='';return}const L=lvl(med),aH=D.aq.hourly,fH=fc.hourly,nowS=nowLocal();
+ section('advice',()=>{if(NOMEAS){$('advSub').textContent='Нет свежих измерений, поэтому советы на сегодня не показаны. Общие рекомендации — в разделе «Что делать».';$('adv').innerHTML='';return}const L=lvl(med),
+  // для детей и уязвимых групп: если источники расходятся на целый уровень, советы — по худшему из них
+  Lw=lvl(hi)>lvl(lo)?Math.max(L,lvl(hi)):L,aH=D.aq.hourly,fH=fc.hourly,nowS=nowLocal();
   const ia=aH.time.indexOf(nowS),iw=fH.time.indexOf(nowS);
   let best=null;if(ia>=0)for(let k=1;k<=24;k++){const i=ia+k,t=aH.time[i];if(!t)break;const h=+t.slice(11,13);if(h<7||h>22)continue;const b=iw>=0?fH.boundary_layer_height?.[iw+k]:null;const score=aH.pm2_5[i]-(b||0)/50;if(!best||score<best.s)best={s:score,t,pm:aH.pm2_5[i]}}
   const lowH=iw>=0?(fH.boundary_layer_height||[]).slice(iw,iw+24).filter(y=>y!=null&&y<200).length:null;
   const A=[
    ['Проветривание',L<=1?'Проветривать можно в любое время.':L<=2?'Проветривайте коротко, по 5–10 минут.':'Проветривайте ненадолго и только в самое чистое время.',BEST?`Самое чистое время в ближайшие сутки, по почасовому прогнозу: ${hh(BEST.from)}–${hh(BEST.to)} (AQI около ${aqiPM(BEST.m)}).`:best?`Самое чистое время в ближайшие сутки, по модели: ${fmtLoc(best.t)} (PM2.5 около ${nf(best.pm)} мкг/м³).`:''],
-   ['Прогулка с детьми',L<=0?'Без ограничений.':L<=1?'Гулять можно; детям с астмой лучше не играть подолгу у дорог.':L<=2?'Дети — чувствительная группа: гуляйте не дольше часа, вдали от дорог и частного сектора, без беготни.':L<=3?'Не дольше 30 минут, днём и вдали от дорог; подвижные игры — дома.':'Лучше остаться дома.',''],
-   ['Спорт на улице',L<=0?'Без ограничений.':L<=1?'Людям с чувствительными лёгкими лучше снизить нагрузку.':L<=2?'Интенсивные тренировки лучше перенести в зал.':'Только в помещении.',''],
-   ['Респиратор',L<=1?'Не нужен.':L<=2?'Детям старше двух лет, пожилым, беременным и людям с болезнями лёгких и сердца — респиратор FFP2 или N95, если долго находиться на улице.':'На улице — респиратор FFP2 или N95, плотно прилегающий к лицу. Медицинская маска от мелких частиц почти не защищает.',''],
-   ['Очиститель воздуха',L<=1?'Можно не включать.':'Включите, особенно в детской и спальне.',''],
+   ['Прогулка с детьми',Lw<=0?'Без ограничений.':Lw<=1?'Гулять можно; детям с астмой лучше не играть подолгу у дорог.':Lw<=2?'Дети — чувствительная группа: гуляйте не дольше часа, вдали от дорог и частного сектора, без беготни.':Lw<=3?'Не дольше 30 минут, днём и вдали от дорог; подвижные игры — дома.':'Лучше остаться дома.',''],
+   ['Спорт на улице',Lw<=0?'Без ограничений.':Lw<=1?'Людям с чувствительными лёгкими лучше снизить нагрузку.':Lw<=2?'Интенсивные тренировки лучше перенести в зал.':'Только в помещении.',''],
+   ['Респиратор',Lw<=1?'Не нужен.':Lw<=2?'Детям старше двух лет, пожилым, беременным и людям с болезнями лёгких и сердца — респиратор FFP2 или N95, если долго находиться на улице.':'На улице — респиратор FFP2 или N95, плотно прилегающий к лицу. Медицинская маска от мелких частиц почти не защищает.',''],
+   ['Очиститель воздуха',Lw<=1?'Можно не включать.':'Включите, особенно в детской и спальне.',''],
    ['Рассеивание смога',lowH==null?'Нет данных.':lowH>=12?`Неблагоприятные сутки: ${lowH} ч из 24 слой перемешивания будет ниже 200 м.`:lowH?`Слабое рассеивание ожидается ${lowH} ч из 24.`:'Смог будет хорошо рассеиваться.','По прогнозу модели.']];
-  $('advSub').textContent=`Советы рассчитаны по индексу ${med}, уровень — «${c[1].toLowerCase()}». Это общие рекомендации, а не медицинское заключение.`;
+  $('advSub').textContent=`Советы рассчитаны по индексу ${med}, уровень — «${c[1].toLowerCase()}».${Lw>L?` Источники расходятся (от ${lo} до ${hi}), поэтому советы для детей, спорта, респиратора и очистителя даны по худшему из них — уровень «${CATS[Lw][1].toLowerCase()}».`:''} Это общие рекомендации, а не медицинское заключение.`;
   $('adv').innerHTML=A.map(([h,t,n])=>`<div class="card"><span>${esc(h)}</span><b>${esc(t)}</b>${n?`<span>${esc(n)}</span>`:''}</div>`).join('')});
  // прогноз на 3 дня
  section('forecast',()=>{const aH=D.aq.hourly,fH=D.fc.hourly,tod=new Date().toLocaleDateString('sv-SE',{timeZone:TZ});
@@ -489,25 +491,29 @@ function render(D,live){
   // суточное среднее по тем же источникам, что и главная цифра: IQAir и медиана исправных датчиков
   const iq24=X.iqair_24h&&X.iqair_24h.n>=12?X.iqair_24h.pm:null,M24=[];if(iq24!=null)M24.push(['IQAir',iq24]);if(meas24!=null)M24.push([`медиана дворовых датчиков (${ok24.length} шт.)`,meas24]);
   const all24=median(M24.map(x=>x[1]));
-  let k,kBasis;if(FH){const B=FH.basis,M=[];if(B.iq24!=null)M.push(`IQAir — ${nf(B.iq24)} мкг/м³`);if(B.sens24!=null)M.push(`медиана дворовых датчиков (${B.nsens} шт.) — ${nf(B.sens24)} мкг/м³`);
+  // поправка ночного расчёта (model.json) годится, если он был не раньше чем позавчера
+  const KR=D.mdl&&D.mdl.k_recent&&D.mdl.k_recent.k>0&&(Date.now()-new Date(D.mdl.date+'T00:00:00+06:00').getTime())<3*864e5?D.mdl.k_recent:null;
+  let k,kBasis,kKind='day';if(FH){const B=FH.basis,M=[];if(B.iq24!=null)M.push(`IQAir — ${nf(B.iq24)} мкг/м³`);if(B.sens24!=null)M.push(`медиана дворовых датчиков (${B.nsens} шт.) — ${nf(B.sens24)} мкг/м³`);
    k=FH.k;kBasis=`за последние сутки ${M.length>1?'измерения в среднем':'измерения'} (${M.join(', ')}) в ${nf(FH.k,1)} раза выше модели (${nf(B.cams24)} мкг/м³)`}
   else if(all24!=null&&mod24>0){k=all24/mod24;kBasis=`за последние сутки ${M24.length>1?'измерения в среднем':'измерения'} (${M24.map(([n,v])=>`${n} — ${nf(v)} мкг/м³`).join(', ')}) в ${nf(all24/mod24,1)} раза выше модели (${nf(mod24)} мкг/м³)`}
-  else if(!NOMEAS&&aq.pm2_5>0){k=pmAqi(med)/aq.pm2_5;kBasis='суточных данных датчиков нет, поэтому поправка взята по текущему часу и менее надёжна'}
-  else{k=1;kBasis='измерений нет, поэтому показана модель без поправки — она, скорее всего, занижает смог'}
+  else if(KR){k=KR.k;kBasis=`суточных средних в живых данных пока нет, поэтому взята поправка по ночному расчёту: за ${KR.days.length>1?'последние дни':'последние сутки'} с данными (${KR.days.map(d=>d.slice(8,10)+'.'+d.slice(5,7)).join(', ')}) медиана исправных дворовых датчиков, без часов с туманом, была в ${nf(KR.k,1)} раза выше модели`;kKind='night'}
+  else if(!NOMEAS&&aq.pm2_5>0){k=pmAqi(med)/aq.pm2_5;kBasis='суточных данных нет ни в живых данных, ни в ночном расчёте, поэтому поправка взята по текущему часу';kKind='hour'}
+  else{k=1;kBasis='измерений нет, поэтому показана модель без поправки — она, скорее всего, занижает смог';kKind='none'}
   k=Math.min(6,Math.max(1,k));
   const days=[0,1,2].map(i=>new Date(Date.now()+i*864e5).toLocaleDateString('sv-SE',{timeZone:TZ}));
-  const RISK=[['низкий','#3a9d4e'],['умеренный','#c9a100'],['высокий','#ec7f1c'],['очень высокий','#d8232a']];
+  // погода для смога — отдельно от ожидаемого уровня, чтобы подписи не спорили с числом
+  const RISK=[['хорошо рассеивает смог','#3a9d4e'],['рассеивает слабо','#c9a100'],['запирает смог','#ec7f1c'],['сильно запирает смог','#d8232a']];
   const cards=days.map((d,i)=>{const pmv=aH.time.map((t,j)=>t.startsWith(d)?aH.pm2_5[j]:null).filter(v=>v!=null);
    const idx=fH.time.map((t,j)=>t.startsWith(d)?j:-1).filter(j=>j>=0);if(!pmv.length||!idx.length)return null;
    const bl=idx.map(j=>fH.boundary_layer_height?.[j]).filter(v=>v!=null),wi=idx.map(j=>fH.wind_speed_10m?.[j]).filter(v=>v!=null),pr=idx.map(j=>fH.precipitation?.[j]||0);
    const low=bl.filter(v=>v<200).length,wind=wi.length?wi.reduce((a,b)=>a+b,0)/wi.length:null,prec=pr.reduce((a,b)=>a+b,0);
    const pm=pmv.reduce((a,b)=>a+b,0)/pmv.length*k,a=aqiPM(pm);
-   let s=low/24*2+(wind==null?0:wind<1.5?1:wind<3?.5:0)+(a>150?1:a>100?.5:0)-(prec>=2?.5:0);const r=RISK[Math.max(0,Math.min(3,Math.floor(s)))];
+   let s=low/24*2+(wind==null?0:wind<1.5?1:wind<3?.5:0)-(prec>=2?.5:0);const r=RISK[Math.max(0,Math.min(3,Math.floor(s)))];
    const name=i===0?'Сегодня':i===1?'Завтра':new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{weekday:'long'});
-   return `<div class="card"><span>${esc(name)}, ${esc(new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'}))}</span><b style="color:${cat(a)[2]}">≈ ${a}</b><span class="risk" style="background:${r[1]}">Риск смога: ${r[0]}</span><span style="display:block">Ожидаемый уровень — ${esc(cat(a)[1].toLowerCase())}. Ветер в среднем ${nf(wind,1)} м/с; слой перемешивания ниже 200 м — ${low} ${plural(low,'час','часа','часов')} из ${bl.length}; осадки — ${nf(prec,1)} мм.</span></div>`}).filter(Boolean);
+   return `<div class="card"><span>${esc(name)}, ${esc(new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'}))}</span><b style="color:${cat(a)[2]}">≈ ${a}</b><span class="risk" style="background:${r[1]}">Погода: ${r[0]}</span><span style="display:block">Ожидаемый уровень — ${esc(cat(a)[1].toLowerCase())}. Ветер в среднем ${nf(wind,1)} м/с; слой перемешивания ниже 200 м — ${low} ${plural(low,'час','часа','часов')} из ${bl.length}; осадки — ${nf(prec,1)} мм.</span></div>`}).filter(Boolean);
   $('fcst').innerHTML=cards.length?cards.join(''):'<p class="empty">Прогноз сейчас недоступен: модель качества воздуха или прогноз погоды не ответили. Страница повторит попытку через 10 минут.</p>';
   if(!cards.length){$('fcstNote').textContent='';return}
-  $('fcstNote').textContent=`Ожидаемый индекс — среднесуточный PM2.5 по модели CAMS, умноженный на поправочный коэффициент ${nf(k,1)}: ${kBasis}. Коэффициент считается по суточным средним тех же источников, что и цифра вверху страницы, и ограничен пределами от 1 до 6, поэтому кратковременные скачки датчиков на прогноз не влияют. Осадки и ветер очищают воздух, низкий слой перемешивания запирает смог у земли.`});
+  $('fcstNote').textContent=`Ожидаемый индекс — среднесуточный PM2.5 по модели CAMS, умноженный на поправочный коэффициент ${nf(k,1)}: ${kBasis}. ${kKind==='day'?'Коэффициент считается по суточным средним тех же источников, что и цифра вверху страницы, и ограничен пределами от 1 до 6, поэтому кратковременные скачки датчиков на прогноз не влияют.':kKind==='night'?'Коэффициент ограничен пределами от 1 до 6; когда наберутся суточные средние по живым данным, расчёт перейдёт на них.':kKind==='hour'?'По одному часу коэффициент неустойчив: прогноз может заметно ошибаться в обе стороны.':''} Цвет и число — ожидаемый уровень смога; строка «Погода» — насколько погода в этот день помогает смогу рассеяться: ветер и осадки очищают воздух, низкий слой перемешивания запирает смог у земли.`});
  // почасовой прогноз на сутки
  section('forecast',()=>{const show=v=>{for(const id of['hrParts','hrFig'])$(id).style.display=v?'':'none'};
   if(!FHH.length){show(false);$('hrSub').textContent=NOMEAS?'Нет свежих измерений, поэтому почасовой прогноз не показан.':X.fc_hourly&&X.fc_hourly.wait==='iqair24'?`Почасовой прогноз уточняется: он появится, когда наберутся суточные данные IQAir (нужно 12 часов наблюдений, сейчас ${X.fc_hourly.n_iq||0}). Без них поправка держалась бы на одних дворовых датчиках, а это ненадёжно. Ниже — прогноз по дням.`:'Почасовой прогноз сейчас недоступен: для него нужны суточные средние измерений, а сборщик данных их пока не передал. Ниже — прогноз по дням.';$('hrNote').textContent='';return}

@@ -51,6 +51,8 @@ jobs:
             target=$(( start + i * 1800 ))
             now=$(date +%s); [ $now -lt $target ] && sleep $(( target - now ))
             echo "== Сбор $((i+1)) в $(date -u +%H:%M) UTC"
+            # цикл идёт часами: перед каждым сбором берём свежий сборщик из main, чтобы исправления действовали сразу
+            git fetch -q origin main && git checkout -q FETCH_HEAD -- scripts/fetch.py || echo "не удалось обновить сборщик, работаю с прежним"
             if timeout 600 python3 scripts/fetch.py /tmp/data.json; then publish || echo "публикация не удалась"; else echo "сбор не удался, повтор через 30 минут"; fi
           done
       - name: Запустить следующий цикл
