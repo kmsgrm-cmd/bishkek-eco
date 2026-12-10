@@ -46,11 +46,11 @@ def profile():
             elif st in ("DHT22", "BME280", "SHT31"):
                 hum[key] = (s["sensor"]["id"], st.lower())
     # влажность в городе — для датчиков без своего измерителя влажности
-    q0 = urllib.parse.urlencode({"latitude": LAT, "longitude": LON, "hourly": "relative_humidity_2m", "timezone": "Asia/Bishkek", "past_days": 8, "forecast_days": 1})
+    q0 = urllib.parse.urlencode({"latitude": LAT, "longitude": LON, "hourly": "relative_humidity_2m", "timezone": "Asia/Bishkek", "past_days": 15, "forecast_days": 1})
     rh0 = safe("city rh", lambda: get("https://api.open-meteo.com/v1/forecast?" + q0)["hourly"]) or {"time": [], "relative_humidity_2m": []}
     city = {(date.fromisoformat(t[:10]), int(t[11:13])): v for t, v in zip(rh0["time"], rh0["relative_humidity_2m"]) if v is not None}
     per_hour = {h: [] for h in range(24)}
-    days = [(datetime.now(tz).date() - timedelta(days=d)).isoformat() for d in range(1, 8)]
+    days = [(datetime.now(tz).date() - timedelta(days=d)).isoformat() for d in range(1, 15)]
     def read(day, typ, sid):
         url = f"https://archive.sensor.community/{day}/{day}_{typ}_sensor_{sid}.csv"
         req = urllib.request.Request(url, headers={"User-Agent": "bishkek-eco/1.0"})
@@ -91,14 +91,15 @@ def profile():
                 if h is not None and h > 85:
                     continue
                 per_hour[k[1]].append(statistics.mean(v))
-    q = urllib.parse.urlencode({"latitude": LAT, "longitude": LON, "hourly": "pm2_5", "timezone": "Asia/Bishkek", "past_days": 7, "forecast_days": 1})
+    q = urllib.parse.urlencode({"latitude": LAT, "longitude": LON, "hourly": "pm2_5", "timezone": "Asia/Bishkek", "past_days": 14, "forecast_days": 1})
     m = get("https://air-quality-api.open-meteo.com/v1/air-quality?" + q)["hourly"]
     mod = {h: [] for h in range(24)}
     for t, v in zip(m["time"], m["pm2_5"]):
         if v is not None and t[:10] < today:
             mod[int(t[11:13])].append(v)
     return {"date": today, "days": len(days), "sensors": len(pm),
-            "measured": [round(statistics.median(per_hour[h]), 1) if per_hour[h] else None for h in range(24)],
+            # час, по которому набралось меньше трёх значений (туман отсеял почти всё), не показывается: это шум
+            "measured": [round(statistics.median(per_hour[h]), 1) if len(per_hour[h]) >= 3 else None for h in range(24)],
             "n": [len(per_hour[h]) for h in range(24)],
             "model": [round(statistics.mean(mod[h]), 1) if mod[h] else None for h in range(24)]}
 
