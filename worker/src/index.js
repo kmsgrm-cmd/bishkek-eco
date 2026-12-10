@@ -175,13 +175,19 @@ function forecast(st, sens, now) {
   // диапазон: по журналу, когда в нём не меньше двух суток сравнений, иначе в полтора раза в обе стороны
   const ev = (st.fclogEval || []).map(e => e.a / e.pm).filter(x => x > 0);
   const lo = ev.length >= 48 ? Math.min(0.9, q(ev, 0.1)) : 1 / 1.5, hi = ev.length >= 48 ? Math.max(1.1, q(ev, 0.9)) : 1.5;
+  // Привязка к нынешним измерениям: во сколько раз факт за последний полный час отличается от расчёта на тот же час.
+  // Это отличие учитывается полностью для ближайших часов и постепенно сходит на нет (вдвое примерно за 4 часа),
+  // чтобы прогноз на следующий час не расходился с тем, что показывают приборы сейчас.
+  const base = t => cams[t] != null ? cams[t] * k * f[(new Date(t).getUTCHours() + 6) % 24] : null;
+  let r0 = 1, ta = H;
+  for (const i of [1, 2]) { const t = H - i * HOUR, a = actual(st, t), b = base(t); if (a != null && b > 0) { r0 = Math.min(3, Math.max(1 / 3, a / b)); ta = t; break; } }
   const hours = [];
   for (let i = 1; i <= 24; i++) {
-    const t = H + i * HOUR, c = cams[t]; if (c == null) continue;
-    const lh = (new Date(t).getUTCHours() + 6) % 24, pm = c * k * f[lh];
+    const t = H + i * HOUR, b = base(t); if (b == null) continue;
+    const pm = b * r0 ** Math.exp(-(t - ta) / HOUR / 6);
     hours.push({ t: new Date(t).toISOString().slice(0, 13) + ':00Z', pm: r1(pm), lo: r1(pm * lo), hi: r1(pm * hi) });
   }
-  return { made: new Date(H).toISOString().slice(0, 13) + ':00Z', k: r1(k), basis: { iq24, sens24: r1(sens24), nsens: s24.length, cams24: r1(cams24) },
+  return { made: new Date(H).toISOString().slice(0, 13) + ':00Z', k: r1(k), basis: { iq24, sens24: r1(sens24), nsens: s24.length, cams24: r1(cams24), now_ratio: Math.round(r0 * 100) / 100 },
     range: { lo: Math.round(lo * 100) / 100, hi: Math.round(hi * 100) / 100, from_log: ev.length >= 48 }, hours };
 }
 
