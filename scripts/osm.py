@@ -58,6 +58,63 @@ for w in roads:
     g = [[round(p["lat"], 4), round(p["lon"], 4)] for p in w.get("geometry", [])]
     if len(g) > 1:
         out["roads"].append(g)
+# Районы Бишкека (административные границы) — для раскраски карты и сводки «по районам».
+# Если Overpass не отдал границы, остальное всё равно сохраняется.
+DISTRICTS = ["Ленинский", "Октябрьский", "Первомайский", "Свердловский"]
+
+
+def rings(rel):
+    """Склеивает внешние линии отношения в замкнутые кольца."""
+    segs = [[(round(p["lat"], 4), round(p["lon"], 4)) for p in m.get("geometry", [])]
+            for m in rel.get("members", []) if m.get("type") == "way" and m.get("role") in ("outer", "") and m.get("geometry")]
+    out_r = []
+    while segs:
+        ring = segs.pop(0)
+        changed = True
+        while ring[0] != ring[-1] and changed:
+            changed = False
+            for i, s in enumerate(segs):
+                if s[0] == ring[-1]: ring += s[1:]
+                elif s[-1] == ring[-1]: ring += s[::-1][1:]
+                elif s[-1] == ring[0]: ring = s[:-1] + ring
+                elif s[0] == ring[0]: ring = s[::-1][:-1] + ring
+                else: continue
+                segs.pop(i); changed = True; break
+        if len(ring) > 3:
+            out_r.append(ring)
+    return out_r
+
+
+def thin(r, tol=0.0008):
+    """Упрощение линии (Дуглас — Пейкер), чтобы файл был маленьким."""
+    if len(r) < 3:
+        return r
+    a, b = r[0], r[-1]
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = math.hypot(dx, dy) or 1e-12
+    d = [abs(dy * (p[0] - a[0]) - dx * (p[1] - a[1])) / n if (dx or dy) else math.hypot(p[0] - a[0], p[1] - a[1]) for p in r]
+    i = max(range(len(r)), key=lambda k: d[k])
+    if d[i] > tol:
+        return thin(r[:i + 1], tol)[:-1] + thin(r[i:], tol)
+    return [a, b]
+
+
+import math
+out["districts"] = []
+try:
+    rels = overpass(f'[out:json][timeout:120];rel["boundary"="administrative"]["name"~"район"]({BBOX});out geom;')["elements"]
+    for rel in rels:
+        t = rel.get("tags", {})
+        name = t.get("name:ru") or t.get("name") or ""
+        key = next((d for d in DISTRICTS if name.startswith(d)), None)
+        if not key or any(x["name"] == key + " район" for x in out["districts"]):
+            continue
+        rr = [[list(p) for p in thin(r)] for r in rings(rel)]
+        if rr:
+            out["districts"].append({"name": key + " район", "rings": rr})
+except Exception as e:
+    print("районы не получены:", e)
+
 # убираем повторы: одно и то же место бывает в OSM и точкой «жилмассив», и точкой «новостройка»
 import re, math
 def norm(n):
@@ -72,4 +129,5 @@ for s in out["settlements"]:
 out["settlements"] = uniq
 json.dump(out, open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 print({k: len(v) for k, v in out.items()})
+print([d["name"] for d in out["districts"]], [sum(len(r) for r in d["rings"]) for d in out["districts"]])
 print([p["name"] for p in out["plants"]], [p["name"] for p in out["landfills"]], [p["name"] for p in out["settlements"]])
