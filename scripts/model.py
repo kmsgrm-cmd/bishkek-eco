@@ -12,7 +12,7 @@
 4. Ведёт журнал forecast_log.json: прогнозы обоих способов на 1–3 дня вперёд и фактические значения,
    чтобы через пару недель было видно реальную точность.
 """
-import json, math, os, statistics, sys, urllib.request, urllib.parse
+import json, math, os, statistics, sys, time, urllib.error, urllib.request, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta, date
 
@@ -87,8 +87,27 @@ def city_rh(start, end):
     return {(t[:10], int(t[11:13])): v for t, v in zip(h["time"], h["relative_humidity_2m"]) if v is not None}
 
 
+FAILED = set()  # дни, за которые архив не ответил из-за сбоя (не «нет файла»): пересчитываются в следующий раз
+
+
 def read_csv(day, typ, sid):
-    t = get(f"https://archive.sensor.community/{day}/{day}_{typ}_sensor_{sid}.csv", timeout=40, raw=True).splitlines()
+    """Файл архива за сутки. Нет файла (404) — датчик в тот день молчал. Иные сбои повторяются;
+    если архив так и не ответил, день запоминается и пересчитывается при следующем запуске."""
+    url = f"https://archive.sensor.community/{day}/{day}_{typ}_sensor_{sid}.csv"
+    for i in range(4):
+        try:
+            t = get(url, timeout=40, raw=True).splitlines()
+            break
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            err = e
+        except Exception as e:
+            err = e
+        time.sleep(2 * (i + 1))
+    else:
+        FAILED.add(day)
+        raise err
     head = t[0].split(";")
     return [dict(zip(head, l.split(";"))) for l in t[1:]]
 
@@ -113,7 +132,7 @@ def measured(days, sensors, rh):
         return {}
     need = sorted({d for day in days for d in (day, (date.fromisoformat(day) - timedelta(days=1)).isoformat())})
     jobs = {}
-    with ThreadPoolExecutor(16) as ex:
+    with ThreadPoolExecutor(8) as ex:
         for sid, v in sensors.items():
             for d in need:
                 jobs[("p", sid, d)] = ex.submit(safe, read_csv, d, v["t"], sid)
@@ -273,7 +292,13 @@ def main():
     want = [d.isoformat() for a, b in SEASONS for d in (a + timedelta(days=i) for i in range((min(b, today - timedelta(days=1)) - a).days + 1))]
     # недавние дни пересчитываем: архив за них мог дополниться
     recent = {(today - timedelta(days=i)).isoformat() for i in range(1, 4)}
-    todo = [d for d in want if d not in hist or d in recent]
+    # плюс дни, за которые архив в прошлый раз не ответил; при смене _rev — весь текущий сезон заново
+    # (показания сливаются по датчикам, так что пересчёт только добавляет недостающее)
+    REV = 4
+    retry = set(hist.get("_retry") or [])
+    if hist.get("_rev", 0) < REV:
+        retry |= {d for d in want if d >= SEASONS[-1][0].isoformat()}
+    todo = [d for d in want if d not in hist or d in recent or d in retry]
     new = {sid: v for sid, v in sensors.items() if sid not in known}  # новые датчики догружаются за всю историю
     if todo or new:
         print(f"догружаем дней: {len(todo)}, новых датчиков: {len(new)}", file=sys.stderr)
@@ -297,6 +322,9 @@ def main():
             elif d not in hist:
                 hist[d] = None  # чтобы не качать заново пустые дни; пересчитаются, если попадут в «недавние»
         hist["_sensors"] = sensors
+    # местные сутки захватывают два файла архива (UTC), поэтому сбой задевает этот день и следующий
+    hist["_retry"] = sorted({d for f in FAILED for d in (f, (date.fromisoformat(f) + timedelta(days=1)).isoformat())} & set(want))
+    hist["_rev"] = REV
     json.dump(hist, open(HIST, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 
     series, bad = city_series(hist)
