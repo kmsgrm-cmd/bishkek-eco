@@ -26,15 +26,29 @@ def profile():
     Тяжёлый расчёт, поэтому выполняется раз в сутки, остальное время берётся из прошлого data.json."""
     tz = timezone(timedelta(hours=6))
     today = datetime.now(tz).date().isoformat()
-    sens = get("https://data.sensor.community/airrohr/v1/filter/area=42.87,74.59,12", timeout=90)
-    pm, hum = {}, {}
-    for s in sens:
-        st = s["sensor"]["sensor_type"]["name"]
-        key = (s["location"]["latitude"], s["location"]["longitude"])
-        if st == "SDS011":
-            pm[s["sensor"]["id"]] = key
-        elif st in ("DHT22", "BME280"):
-            hum[key] = (s["sensor"]["id"], st.lower())
+    # Список датчиков — тот же, что у ночного расчёта модели (history.json): там учтены и датчики с перерывами в связи.
+    # Неисправные (model.json) исключаются, как и на странице.
+    hist = safe("history", lambda: json.load(open("history.json", encoding="utf-8"))) or {}
+    bad = set((safe("model", lambda: json.load(open("model.json", encoding="utf-8"))) or {}).get("bad_sensors") or {})
+    pm, hum, typ = {}, {}, {}
+    for sid, v in (hist.get("_sensors") or {}).items():
+        if sid in bad:
+            continue
+        key = tuple(v["k"]); pm[sid] = key; typ[sid] = v["t"]
+        if v.get("h"):
+            hum[key] = tuple(v["h"])
+    if not pm:  # запасной путь: кто на связи сейчас
+        for s in get("https://data.sensor.community/airrohr/v1/filter/area=42.87,74.59,12", timeout=90):
+            st, sid = s["sensor"]["sensor_type"]["name"], str(s["sensor"]["id"])
+            key = (s["location"]["latitude"], s["location"]["longitude"])
+            if st in ("SDS011", "SPS30", "PMS5003", "PMS7003") and sid not in bad:
+                pm[sid] = key; typ[sid] = st.lower()
+            elif st in ("DHT22", "BME280", "SHT31"):
+                hum[key] = (s["sensor"]["id"], st.lower())
+    # влажность в городе — для датчиков без своего измерителя влажности
+    q0 = urllib.parse.urlencode({"latitude": LAT, "longitude": LON, "hourly": "relative_humidity_2m", "timezone": "Asia/Bishkek", "past_days": 8, "forecast_days": 1})
+    rh0 = safe("city rh", lambda: get("https://api.open-meteo.com/v1/forecast?" + q0)["hourly"]) or {"time": [], "relative_humidity_2m": []}
+    city = {(date.fromisoformat(t[:10]), int(t[11:13])): v for t, v in zip(rh0["time"], rh0["relative_humidity_2m"]) if v is not None}
     per_hour = {h: [] for h in range(24)}
     days = [(datetime.now(tz).date() - timedelta(days=d)).isoformat() for d in range(1, 8)]
     def read(day, typ, sid):
@@ -49,7 +63,7 @@ def profile():
     with ThreadPoolExecutor(12) as ex:
         for sid, key in pm.items():
             for day in days:
-                jobs[("pm", sid, day)] = ex.submit(safe, f"archive {sid} {day}", lambda d=day, s=sid: read(d, "sds011", s))
+                jobs[("pm", sid, day)] = ex.submit(safe, f"archive {sid} {day}", lambda d=day, s=sid: read(d, typ[s], s))
                 if key in hum:
                     jobs[("h", sid, day)] = ex.submit(safe, f"archive hum {day}", lambda d=day, k=key: read(d, hum[k][1], hum[k][0]))
     for sid, key in pm.items():
@@ -73,7 +87,8 @@ def profile():
                     pass
             for k, v in agg.items():
                 hv = hh.get(k)
-                if hv and statistics.mean(hv) > 85:
+                h = statistics.mean(hv) if hv else (city.get(k) if not hrows else None)
+                if h is not None and h > 85:
                     continue
                 per_hour[k[1]].append(statistics.mean(v))
     q = urllib.parse.urlencode({"latitude": LAT, "longitude": LON, "hourly": "pm2_5", "timezone": "Asia/Bishkek", "past_days": 7, "forecast_days": 1})

@@ -51,18 +51,40 @@ def in_season(d):
 
 
 # ---------- измерения ----------
-def sensor_list():
-    """Датчики PM в радиусе 12 км и парные датчики влажности (тот же адрес)."""
-    sens = get("https://data.sensor.community/airrohr/v1/filter/area=42.87,74.59,12", timeout=120)
+PM_T, HUM_T = ("SDS011", "SPS30", "PMS5003", "PMS7003"), ("DHT22", "BME280", "SHT31")
+
+
+def sensor_list(known):
+    """Датчики PM в радиусе 12 км и парные датчики влажности (тот же адрес).
+    Список — объединение трёх: кто на связи сейчас, кто передавал хоть что-то за сутки (датчики с перерывами
+    в связи иначе выпадают) и все, кто уже есть в истории. Так история не зависит от минуты запуска."""
     pm, hum = {}, {}
-    for s in sens:
-        st = s["sensor"]["sensor_type"]["name"]
-        key = (s["location"]["latitude"], s["location"]["longitude"])
-        if st in ("SDS011", "SPS30", "PMS5003", "PMS7003"):
-            pm[s["sensor"]["id"]] = (st.lower(), key)
-        elif st in ("DHT22", "BME280", "SHT31"):
-            hum[key] = (s["sensor"]["id"], st.lower())
-    return pm, hum
+    def add(items):
+        for s in items:
+            st = s["sensor"]["sensor_type"]["name"]
+            la, lo = float(s["location"]["latitude"]), float(s["location"]["longitude"])
+            if (la - LAT) ** 2 * 111 ** 2 + (lo - LON) ** 2 * 81.6 ** 2 > 12 ** 2:
+                continue
+            key = (round(la, 5), round(lo, 5))
+            if st in PM_T:
+                pm[str(s["sensor"]["id"])] = (st.lower(), key)
+            elif st in HUM_T:
+                hum[key] = (s["sensor"]["id"], st.lower())
+    add(safe(get, "https://data.sensor.community/airrohr/v1/filter/area=42.87,74.59,12", 120) or [])
+    add(safe(get, "https://data.sensor.community/static/v2/data.24h.json", 180) or [])
+    for sid, v in known.items():
+        if sid not in pm:
+            pm[sid] = (v["t"], tuple(v["k"]))
+        if v.get("h") and tuple(v["k"]) not in hum:
+            hum[tuple(v["k"])] = tuple(v["h"])
+    return {sid: {"t": t, "k": list(k), "h": list(hum[k]) if k in hum else None} for sid, (t, k) in pm.items()}
+
+
+def city_rh(start, end):
+    """Почасовая влажность воздуха в городе (модель погоды): для датчиков без своего измерителя влажности."""
+    q = dict(latitude=LAT, longitude=LON, timezone="Asia/Bishkek", start_date=start, end_date=end, hourly="relative_humidity_2m")
+    h = get("https://historical-forecast-api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q))["hourly"]
+    return {(t[:10], int(t[11:13])): v for t, v in zip(h["time"], h["relative_humidity_2m"]) if v is not None}
 
 
 def read_csv(day, typ, sid):
@@ -83,30 +105,34 @@ def hourly(rows, field):
     return {k: statistics.mean(v) for k, v in out.items()}
 
 
-def measured(days):
-    """Среднесуточный PM2.5 по городу за каждый день по местному времени (UTC+6).
-    Местные сутки захватывают два файла архива (UTC), поэтому читаем и соседний день."""
-    pm, hum = sensor_list()
+def measured(days, sensors, rh):
+    """Среднесуточный PM2.5 каждого датчика за каждый день по местному времени (UTC+6).
+    Местные сутки захватывают два файла архива (UTC), поэтому читаем и соседний день.
+    Часы с влажностью выше 85% отбрасываются; у датчика без своего измерителя влажности — по влажности в городе."""
+    if not days or not sensors:
+        return {}
     need = sorted({d for day in days for d in (day, (date.fromisoformat(day) - timedelta(days=1)).isoformat())})
     jobs = {}
     with ThreadPoolExecutor(16) as ex:
-        for sid, (typ, key) in pm.items():
+        for sid, v in sensors.items():
             for d in need:
-                jobs[("p", sid, d)] = ex.submit(safe, read_csv, d, typ, sid)
-                if key in hum:
-                    jobs[("h", sid, d)] = ex.submit(safe, read_csv, d, hum[key][1], hum[key][0])
+                jobs[("p", sid, d)] = ex.submit(safe, read_csv, d, v["t"], sid)
+                if v["h"]:
+                    jobs[("h", sid, d)] = ex.submit(safe, read_csv, d, v["h"][1], v["h"][0])
     per_day = {d: {} for d in days}
-    for sid in pm:
+    for sid, sv in sensors.items():
         P, H = {}, {}
         for d in need:
             P.update(hourly(jobs[("p", sid, d)].result(), "P2"))
             if ("h", sid, d) in jobs:
                 H.update(hourly(jobs[("h", sid, d)].result(), "humidity"))
+        if not H:
+            H = rh
         for d in days:
             vals = [v for (dd, h), v in P.items() if dd == d and not (H.get((dd, h), 0) > 85) and 0 <= v < 1000]
             if len(vals) >= 12:  # не меньше половины суток
                 per_day[d][sid] = statistics.mean(vals)
-    print(f"датчиков: {len(pm)}", file=sys.stderr)
+    print(f"датчиков: {len(sensors)}, дней: {len(days)}", file=sys.stderr)
     return {d: {str(k): round(v, 1) for k, v in sv.items()} for d, sv in per_day.items() if sv}
 
 
@@ -240,25 +266,37 @@ def cat(a):
 def main():
     today = datetime.now(TZ).date()
     hist = load(HIST, {})
-    if hist.get("_v") != 2:  # формат истории изменился: храним показания каждого датчика отдельно
-        hist = {"_v": 2}
+    if hist.get("_v") != 3:  # v3: полный список датчиков и влажность в городе для датчиков без гигрометра — пересчёт всей истории
+        hist = {"_v": 3}
+    known = hist.get("_sensors") or {}
+    sensors = sensor_list(known)
     want = [d.isoformat() for a, b in SEASONS for d in (a + timedelta(days=i) for i in range((min(b, today - timedelta(days=1)) - a).days + 1))]
     # недавние дни пересчитываем: архив за них мог дополниться
     recent = {(today - timedelta(days=i)).isoformat() for i in range(1, 4)}
     todo = [d for d in want if d not in hist or d in recent]
-    if todo:
-        print(f"догружаем дней: {len(todo)}", file=sys.stderr)
-        meas = measured(todo)
-        met = {}
+    new = {sid: v for sid, v in sensors.items() if sid not in known}  # новые датчики догружаются за всю историю
+    if todo or new:
+        print(f"догружаем дней: {len(todo)}, новых датчиков: {len(new)}", file=sys.stderr)
+        span = sorted(set(todo) | (set(want) if new else set()))
+        rh, met = {}, {}
         for a, b in SEASONS:
-            s, e = max(a.isoformat(), min(todo)), min(b.isoformat(), max(todo))
+            s, e = max(a.isoformat(), min(span)), min(b.isoformat(), max(span))
             if s <= e:
                 met.update(safe(met_history, s, e) or {})
-        for d in todo:
-            if d in meas and d in met:
-                hist[d] = {"s": meas[d], **{k: round(v, 4) for k, v in met[d].items()}}
+                rh.update(safe(city_rh, (date.fromisoformat(s) - timedelta(days=1)).isoformat(), e) or {})
+        meas = measured(todo, sensors, rh)
+        if new:  # новые датчики — за все дни, кроме уже пересчитанных
+            for d, sv in measured([d for d in want if d not in todo], new, rh).items():
+                meas.setdefault(d, {}).update(sv)
+        for d in span:
+            old = (hist.get(d) or {}).get("s", {})
+            # показания сливаются по датчикам: если датчик в этот раз не ответил, прежнее значение сохраняется
+            sv = {**old, **meas.get(d, {})}
+            if sv and d in met:
+                hist[d] = {"s": sv, **{k: round(v, 4) for k, v in met[d].items()}}
             elif d not in hist:
                 hist[d] = None  # чтобы не качать заново пустые дни; пересчитаются, если попадут в «недавние»
+        hist["_sensors"] = sensors
     json.dump(hist, open(HIST, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 
     series, bad = city_series(hist)
@@ -292,7 +330,9 @@ def main():
         out["check"] = {"n": n, "mae_model": round(statistics.mean(err_m), 1), "mae_base": round(statistics.mean(err_b), 1),
                         "hit_model": round(hit_m / n, 3), "hit_base": round(hit_b / n, 3)}
         c = out["check"]
-        out["use"] = c["mae_model"] < c["mae_base"] and c["hit_model"] >= c["hit_base"] - 0.02
+        # модель включается, только если она заметно лучше: ошибка меньше хотя бы на 10%, угадывание уровня не хуже,
+        # и проверка шла не меньше чем на 40 днях; разница в доли пункта — это шум, а не улучшение
+        out["use"] = n >= 40 and c["mae_model"] <= 0.9 * c["mae_base"] and c["hit_model"] >= c["hit_base"]
     else:
         out["use"] = False
     if model:
