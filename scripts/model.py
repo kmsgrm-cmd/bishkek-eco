@@ -112,12 +112,11 @@ def measured(days):
 
 def city_series(hist):
     """Городской PM2.5 по дням: медиана исправных датчиков.
-    Датчик, который на протяжении всей истории в среднем вдвое выше или вдвое ниже остальных, считается
+    Датчик, который за последние 30 дней с данными в среднем вдвое выше или вдвое ниже остальных, считается
     неисправным и исключается целиком: одиночные «сумасшедшие» дни иначе сбивают модель сильнее всего."""
     ratios = {}
-    for d, r in hist.items():
-        if not isinstance(r, dict) or "s" not in r:
-            continue
+    # смотрим на последние 30 дней с данными: починенный датчик вернётся на сайт примерно через две недели
+    for d, r in [(d, hist[d]) for d in sorted(k for k, v in hist.items() if isinstance(v, dict) and "s" in v)[-30:]]:
         for sid, v in r["s"].items():
             others = [x for k, x in r["s"].items() if k != sid]
             if len(others) >= 2 and statistics.median(others) > 0:
