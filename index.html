@@ -100,7 +100,7 @@ html{scroll-padding-top:60px}
     <div class="fig pano"><svg id="pano" aria-label="Силуэт гор Ала-Тоо в дымке"></svg></div>
   </div>
 </div></header>
-<nav class="top-nav" aria-label="Разделы"><div class="wrap"><a href="#advice">Советы</a><a href="#air">Воздух</a><a href="#forecast">Прогноз смога</a><a href="#map">Карта</a><a href="#trends">Смог и погода</a><a href="#space">Вид из космоса</a><a href="#compare">Сравнение</a><a href="#weather">Погода</a><a href="#quakes">Землетрясения</a><a href="#water">Вода, солнце, радиация</a><a href="#todo">Что делать</a><a href="#sources">Источники</a></div></nav>
+<nav class="top-nav" aria-label="Разделы"><div class="wrap"><a href="#advice">Советы</a><a href="#air">Воздух</a><a href="#forecast">Прогноз смога</a><a href="#map">Карта</a><a href="#trends">Почему смог</a><a href="#space">Вид из космоса</a><a href="#compare">Сравнение</a><a href="#weather">Погода</a><a href="#quakes">Землетрясения</a><a href="#water">Вода, солнце, радиация</a><a href="#todo">Что делать</a><a href="#sources">Источники</a></div></nav>
 
 <section class="band" id="advice"><div class="wrap">
   <h2>Советы на сегодня</h2>
@@ -109,7 +109,7 @@ html{scroll-padding-top:60px}
 </div></section>
 
 <section class="band alt" id="air"><div class="wrap">
-  <h2>Воздух: сравнение источников</h2>
+  <h2>Что показывают приборы</h2>
   <p class="sub">Главная вредная примесь зимой — мелкая пыль PM2.5: частицы дыма в 30 раз тоньше волоса, которые проникают глубоко в лёгкие. Её измеряют по-разному. Приборы IQAir ближе всего к точным. Дешёвые дворовые датчики в туман и сырость завышают цифры. Компьютерный расчёт CAMS оценивает весь город сразу и грубо, обычно занижая смог. Поэтому здесь показаны все.</p>
   <div class="srcs" id="srcs"></div>
   <div class="grid" id="pollut"></div>
@@ -141,8 +141,8 @@ html{scroll-padding-top:60px}
 </div></section>
 
 <section class="band" id="trends"><div class="wrap">
-  <h2>Почему бывает смог: ветер и тёплая «крышка»</h2>
-  <p class="sub" id="trendSub">Обычно дым от печей и выхлопы машин поднимаются вверх и уносятся. Но зимой воздух у земли часто холоднее, чем выше. Тёплый слой лежит сверху, как крышка, и смог остаётся над городом. Если ещё и нет ветра, он копится.</p>
+  <h2>Почему над городом стоит смог</h2>
+  <p class="sub" id="trendSub">Обычно дым от печей и выхлопы машин поднимаются вверх, и ветер их уносит. Зимой бывает иначе: у земли воздух холодный, а выше лежит слой тёплого. Он не пускает дым вверх, как крышка на кастрюле. Если при этом нет ветра, смог стоит над городом и с каждым часом густеет.</p>
   <div class="seg" role="group" aria-label="Период"><button type="button" id="pDay" aria-pressed="true">Сутки</button><button type="button" id="pWeek" aria-pressed="false">Неделя</button></div>
   <h3>Мелкая пыль PM2.5 по компьютерному расчёту, мкг/м³</h3><div class="fig chart sm" id="tPm"><svg></svg><div class="tip"></div></div>
   <h3>Ветер, м/с</h3><div class="fig chart sm" id="tWind"><svg></svg><div class="tip"></div></div>
@@ -166,7 +166,7 @@ html{scroll-padding-top:60px}
   <h2>Сравнение</h2>
   <div class="two">
     <div><h3>Бишкек среди других городов</h3><p class="note" id="citySub"></p><div class="scroll"><table id="cities"></table></div><p class="note">«Измерено» — индекс по приборам: для Бишкека — та же цифра, что вверху страницы, для других городов — типичное значение по станциям в 15 км от центра (сеть WAQI). Прочерк означает, что в городе сейчас нет работающих датчиков PM2.5 в сети WAQI (так сейчас в Алматы и Астане: тамошние станции посольств США передают только угарный газ). «Расчёт» — компьютерная оценка CAMS, одинаковая для всех городов. Она сглаживает городской смог и обычно его занижает, поэтому для Бишкека расчёт меньше, чем приборы.</p></div>
-    <div><h3 id="winHead">Нынешняя зима и прошлые</h3><div class="fig chart" id="winFig"><svg></svg><div class="tip"></div></div><div class="scroll"><table id="winTab"></table></div><p class="note">Мелкая пыль PM2.5 в среднем за сутки, мкг/м³, с 1 декабря по 28 февраля. Это компьютерный расчёт CAMS: он занижает смог, но годится, чтобы сравнить зимы между собой.</p></div>
+    <div><h3 id="winHead">Эта зима и прошлые</h3><div class="fig chart" id="winFig"><svg></svg><div class="tip"></div></div><div class="scroll"><table id="winTab"></table></div><p class="note">Мелкая пыль PM2.5 в среднем за сутки, мкг/м³, с 1 декабря по 28 февраля. Это компьютерный расчёт CAMS: он занижает смог, но годится, чтобы сравнить зимы между собой.</p></div>
   </div>
 </div></section>
 
@@ -185,7 +185,7 @@ html{scroll-padding-top:60px}
 <section class="band alt" id="water"><div class="wrap">
   <h2>Вода, солнце, радиация</h2>
   <div class="two">
-    <div><h3>Расход воды в реке у Бишкека, м³/с</h3><div class="fig chart" id="flFig"><svg></svg><div class="tip"></div></div><p class="note">Это компьютерный расчёт GloFAS для участка рядом с городом, а не замер на реке. Какой именно реке он соответствует, не проверено.</p></div>
+    <div><h3>Сколько воды течёт в реке у Бишкека, м³ в секунду</h3><div class="fig chart" id="flFig"><svg></svg><div class="tip"></div></div><p class="note">Это компьютерный расчёт GloFAS для участка рядом с городом, а не замер на реке. Какой именно реке он соответствует, не проверено.</p></div>
     <div><h3>Солнце и ультрафиолет</h3><div class="grid" id="sun" style="margin-top:8px"></div>
       <h3>Радиационный фон</h3><p id="rad" class="sub"></p>
       <h3>Пыльца и качество воды</h3>
@@ -197,7 +197,7 @@ html{scroll-padding-top:60px}
 </div></section>
 
 <section class="band" id="todo"><div class="wrap">
-  <h2>Что делать: как защититься от смога</h2>
+  <h2>Как защититься от смога</h2>
   <p class="sub">Практические советы на весь отопительный сезон. Они не заменяют рекомендаций врача.</p>
   <div class="todo">
     <div class="card"><h3>Как выбрать респиратор</h3>
@@ -213,10 +213,10 @@ html{scroll-padding-top:60px}
       <li>Меняйте фильтр по графику производителя: в сезон смога он забивается быстрее.</li></ul></div>
     <div class="card"><h3>Как проветривать</h3>
       <ul><li>Проветривайте коротко, по 5–10 минут, в самое чистое время. Обычно это середина дня: воздух прогревается, и смог поднимается выше.</li>
-      <li>Вечером и ночью, когда топятся печи, а воздух у земли остывает, смог обычно сильнее всего: окна лучше держать закрытыми. Когда смог обычно сильнее, видно на графике в разделе «Смог и погода».</li>
+      <li>Вечером и ночью, когда топятся печи, а воздух у земли остывает, смог обычно сильнее всего: окна лучше держать закрытыми. Когда смог обычно сильнее, видно на графике в разделе «Почему над городом стоит смог».</li>
       <li>Самое удачное время на ближайшие сутки показано в блоке «Советы на сегодня».</li>
       <li>Совсем без проветривания нельзя: в закрытой квартире копятся углекислый газ и влага.</li></ul></div>
-    <div class="card"><h3>Дома</h3>
+    <div class="card"><h3>В квартире и доме</h3>
       <ul><li>Не курите в помещении и не жгите свечи и благовония: это те же мелкие частицы.</li>
       <li>Убирайте влажным способом. Пылесос без HEPA-фильтра поднимает мелкую пыль в воздух.</li>
       <li>Готовьте с включённой вытяжкой, особенно на газовой плите.</li>
@@ -457,7 +457,7 @@ function render(D,live){
   $('pollut').innerHTML=P.map(([n,v,w])=>`<div class="card"><span>${n}</span><b>${nf(v)}<small style="font-size:13px;font-weight:400"> мкг/м³</small></b>${w?`<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,v/w*50)}%;background:${v>w?'var(--red)':'var(--teal)'}"></i></div><span>${nf(v/w*100)}% допустимого</span>`:'<span>нормы нет</span>'}</div>`).join('');
   const hid=pm.filter(r=>r.why);const rows=ok.map(r=>{const a=aqiPM(r.v.P2),bad=r.why;return `<tr><td>${esc(r.st||'Датчик № '+r.id)} <span class="note">sensor.community</span>${bad?`<span class="tag" style="color:var(--red)">${esc(bad)}</span>`:''}</td><td class="r">${nf(r.v.P2,1)}</td><td class="r">${nf(r.v.P1,1)}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">${r.h==null?'—':nf(r.h)+'%'+(r.hCity?' <span class="note">в городе</span>':'')}</td><td class="r">${nf(r.d,1)} км</td><td>${esc(fmtUTC(scTime(r.ts),{hour:'2-digit',minute:'2-digit'}))}</td></tr>`})
    .concat(oaq.map(s=>{const a=aqiPM(s.v.pm25.v);return `<tr><td>${esc(s.name||'Станция')} <span class="note">OpenAQ${s.prov?' · '+esc(s.prov):''}</span></td><td class="r">${nf(s.v.pm25.v,1)}</td><td class="r">${s.v.pm10?nf(s.v.pm10.v,1):'—'}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">—</td><td class="r">${s.la!=null?nf(km(s.la,s.lo),1)+' км':'—'}</td><td>${esc(fmtUTC(s.v.pm25.ts))}</td></tr>`}));
-  $('scTab').innerHTML='<thead><tr><th>Место</th><th class="r">Мелкая пыль PM2.5'+(AVG?' за час':'')+', мкг/м³</th><th class="r">Пыль PM10</th><th class="r">Индекс</th><th class="r">Влажность</th><th class="r">От центра</th><th>Время</th></tr></thead><tbody>'+rows.join('')+'</tbody>';
+  $('scTab').innerHTML='<thead><tr><th>Место</th><th class="r">Мелкая пыль PM2.5'+(AVG?' за час':'')+', мкг/м³</th><th class="r">Пыль PM10</th><th class="r">Индекс</th><th class="r">Влажность</th><th class="r">До центра</th><th>Время</th></tr></thead><tbody>'+rows.join('')+'</tbody>';
   $('scHidden').textContent=hid.length?`Скрыто ${hid.length} ${plural(hid.length,'датчик','датчика','датчиков')}, которым сейчас нельзя верить: ${hid.map(r=>(r.st||'№ '+r.id)+' — '+r.why).join('; ')}. Их нет ни в цифрах, ни на карте.`:''});
  // почасовой прогноз считает сборщик на Cloudflare (он же ведёт журнал «прогноз против факта»); устаревший не показываем
  const FH=!NOMEAS&&X.fc_hourly&&X.fc_hourly.hours&&X.fc_hourly.hours.length>=12&&Date.now()-new Date(X.fc_hourly.made).getTime()<3*36e5?X.fc_hourly:null;
@@ -514,7 +514,7 @@ function render(D,live){
    return `<div class="card"><span>${esc(name)}, ${esc(new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'}))}</span><b style="color:${cat(a)[2]}">≈ ${a}</b><span class="risk" style="background:${r[1]}">Погода: ${r[0]}</span><span style="display:block">Воздух ожидается «${esc(cat(a)[1].toLowerCase())}». Ветер ${nf(wind,1)} м/с. Смог у земли — ${low} ${plural(low,'час','часа','часов')} из ${bl.length}. Осадки — ${nf(prec,1)} мм.</span></div>`}).filter(Boolean);
   $('fcst').innerHTML=cards.length?cards.join(''):'<p class="empty">Прогноз сейчас недоступен: не ответил расчёт загрязнения или прогноз погоды. Страница проверит снова через 10 минут.</p>';
   if(!cards.length){$('fcstNote').textContent='';return}
-  $('fcstNote').textContent=`Как считается: компьютерный расчёт CAMS на каждый день умножен на ${nf(k,1)}, потому что ${kBasis}. ${kKind==='day'?'Множитель берётся по целым суткам, поэтому случайные скачки датчиков на прогноз не влияют.':kKind==='night'?'Когда за последние сутки наберётся достаточно данных, множитель пересчитается по ним.':kKind==='hour'?'По одному часу множитель ненадёжен: прогноз может заметно ошибаться.':''} Множитель не бывает больше 6. Строка «Погода» — уйдёт ли смог: его уносят ветер и осадки, а в безветрие и при тёплой «крышке» он остаётся над городом.`});
+  $('fcstNote').textContent=`Как считается: компьютерный расчёт CAMS на каждый день умножен на ${nf(k,1)}, потому что ${kBasis}. ${kKind==='day'?'Множитель берётся по целым суткам, поэтому случайные скачки датчиков на прогноз не влияют.':kKind==='night'?'Когда за последние сутки наберётся достаточно данных, множитель пересчитается по ним.':kKind==='hour'?'По одному часу множитель ненадёжен: прогноз может заметно ошибаться.':''} Множитель не бывает больше 6. Строка «Погода» — уйдёт ли смог: его уносят ветер и осадки, а в безветрие, особенно когда сверху лежит тёплый воздух, он остаётся над городом.`});
  // почасовой прогноз на сутки
  section('forecast',()=>{const show=v=>{for(const id of['hrParts','hrFig'])$(id).style.display=v?'':'none'};
   if(!FHH.length){show(false);$('hrSub').textContent=NOMEAS?'Свежих измерений нет, поэтому прогноза по часам нет.':X.fc_hourly&&X.fc_hourly.wait==='iqair24'?`Прогноз по часам появится, когда накопится хотя бы 12 часов данных с точных приборов IQAir (сейчас ${X.fc_hourly.n_iq||0}). На одних дворовых датчиках он был бы ненадёжным. Ниже — прогноз по дням.`:'Прогноза по часам пока нет: для него нужны измерения за целые сутки, а их ещё не хватает. Ниже — прогноз по дням.';$('hrNote').textContent='';return}
@@ -554,7 +554,7 @@ function render(D,live){
  // тренды
  section('trends',()=>{TR={aqH:D.aq.hourly,fcH:fc.hourly};drawTrends();
   const iw=fc.hourly.time.indexOf(nowLocal()),w=iw>=0?fc.hourly.wind_speed_10m?.[iw]:null,b=iw>=0?fc.hourly.boundary_layer_height?.[iw]:null;
-  if(w!=null&&b!=null)$('trendSub').textContent=`Сейчас ветер ${nf(w,1)} м/с, смог поднимается примерно до ${nf(b)} м: ${w<2&&b<300?'ему почти некуда уходить, и он копится.':w>=4||b>800?'его хорошо уносит, и он рассеивается.':'он уходит плохо.'} Обычно дым от печей и выхлопы машин поднимаются вверх и уносятся. Зимой тёплый слой воздуха часто ложится сверху, как крышка, и смог остаётся над городом. Если ещё и нет ветра, он копится.`});
+  if(w!=null&&b!=null)$('trendSub').textContent=`Сейчас ветер ${nf(w,1)} м/с, смог поднимается примерно до ${nf(b)} м: ${w<2&&b<300?'ему почти некуда уходить, и он копится.':w>=4||b>800?'его хорошо уносит, и он рассеивается.':'он уходит плохо.'} Обычно дым от печей и выхлопы машин поднимаются вверх, и ветер их уносит. Зимой бывает иначе: у земли воздух холодный, а выше лежит слой тёплого. Он не пускает дым вверх, как крышка на кастрюле. Если при этом нет ветра, смог стоит над городом и с каждым часом густеет.`});
  // сравнение
  section('compare',()=>{const C=(D.cities||[]).filter(x=>x.a!=null).sort((a,b)=>b.a-a.a);
   const WC=X.waqi_cities||{};for(const x of C){const w=x.slug?WC[x.slug]:null;x.m=x.n==='Бишкек'?med:(w&&w.aqi!=null?+w.aqi:null);x.st=x.n==='Бишкек'?'цифра вверху страницы':(w&&w.n?`станций: ${w.n} — ${w.station}`:'')}
@@ -569,8 +569,8 @@ function render(D,live){
   const dl=i=>{const d=new Date(2001,11,1+i);return d.getDate()+'.'+String(d.getMonth()+1).padStart(2,'0')};
   chart($('winFig'),xs,ser,{ref:15,lab:dl,tipf:i=>dl(i)+': '+W.map(w=>`${w.label} ${w.daily[i]!=null?nf(w.daily[i]):'—'}`).join(' · ')});
   const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;const k=curW.daily.length;
-  $('winHead').textContent=`Нынешняя зима и прошлые: первые ${k} ${plural(k,'день','дня','дней')}`;
-  $('winTab').innerHTML='<thead><tr><th>Зима</th><th class="r">Пыль за первые '+k+' '+plural(k,'день','дня','дней')+', мкг/м³</th><th class="r">За всю зиму</th><th class="r">Дней выше нормы ВОЗ</th></tr></thead><tbody>'+W.map(w=>`<tr><td style="color:${w===curW?'var(--red)':'inherit'};font-weight:${w===curW?700:400}">${esc(w.label)}</td><td class="r">${nf(mean(w.daily.slice(0,k)),1)}</td><td class="r">${w===curW?'—':nf(mean(w.daily),1)}</td><td class="r">${w.daily.filter(v=>v>15).length} из ${w.daily.length}</td></tr>`).join('')+'</tbody>'});
+  $('winHead').textContent=`Эта зима и прошлые: первые ${k} ${plural(k,'день','дня','дней')} зимы`;
+  $('winTab').innerHTML='<thead><tr><th>Зима</th><th class="r">Мелкая пыль в среднем за первые '+k+' '+plural(k,'день','дня','дней')+', мкг/м³</th><th class="r">За всю зиму</th><th class="r">Дней выше нормы ВОЗ</th></tr></thead><tbody>'+W.map(w=>`<tr><td style="color:${w===curW?'var(--red)':'inherit'};font-weight:${w===curW?700:400}">${esc(w.label)}</td><td class="r">${nf(mean(w.daily.slice(0,k)),1)}</td><td class="r">${w===curW?'—':nf(mean(w.daily),1)}</td><td class="r">${w.daily.filter(v=>v>15).length} из ${w.daily.length}</td></tr>`).join('')+'</tbody>'});
  // погода
  section('weather',()=>{if(!fc.daily.time.length||fc.current.temperature_2m==null){const m='<p class="empty">Прогноз погоды сейчас недоступен; страница повторит попытку через 10 минут.</p>';$('wNow').innerHTML=m;$('wDays').innerHTML='';$('sun').innerHTML=m;return}const cu=fc.current,dirs=['С','СВ','В','ЮВ','Ю','ЮЗ','З','СЗ'];
   $('wNow').innerHTML=[['Сейчас',nf(cu.temperature_2m,1)+'°',WMO[cu.weather_code]||''],['Ощущается',nf(cu.apparent_temperature,1)+'°',''],['Ветер',nf(cu.wind_speed_10m,1)+' м/с',dirs[Math.round(cu.wind_direction_10m/45)%8]],['Влажность',nf(cu.relative_humidity_2m)+'%',''],['Давление',nf(cu.surface_pressure*0.750062)+' мм',nf(cu.surface_pressure)+' гПа'],['Облачность',nf(cu.cloud_cover)+'%','']].map(([a,b,c])=>`<div class="card"><span>${a}</span><b>${b}</b><span>${esc(c)}</span></div>`).join('');
