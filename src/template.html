@@ -495,7 +495,9 @@ function render(D,live){
   const KR=D.mdl&&D.mdl.k_recent&&D.mdl.k_recent.k>0&&(Date.now()-new Date(D.mdl.date+'T00:00:00+06:00').getTime())<3*864e5?D.mdl.k_recent:null;
   let k,kBasis,kKind='day';if(FH){const B=FH.basis,M=[];if(B.iq24!=null)M.push(`IQAir — ${nf(B.iq24)} мкг/м³`);if(B.sens24!=null)M.push(`дворовые датчики, ${B.nsens} шт. — ${nf(B.sens24)} мкг/м³`);
    k=FH.k;kBasis=`за последние сутки приборы (${M.join(', ')}) показали в ${nf(FH.k,1)} раза больше, чем расчёт (${nf(B.cams24)} мкг/м³)`}
-  else if(all24!=null&&mod24>0){k=all24/mod24;kBasis=`за последние сутки приборы (${M24.map(([n,v])=>`${n} — ${nf(v)} мкг/м³`).join(', ')}) показали в ${nf(all24/mod24,1)} раза больше, чем расчёт (${nf(mod24)} мкг/м³)`}
+  // Пока IQAir работает, но его суточное среднее ещё не набралось, одни дворовые датчики за сутки ненадёжны
+  // (тяжёлая ночь их сильно перекашивает): тогда, как и почасовой прогноз, берём ночной расчёт.
+  else if(all24!=null&&mod24>0&&(iq24!=null||!iq||!KR)){k=all24/mod24;kBasis=`за последние сутки приборы (${M24.map(([n,v])=>`${n} — ${nf(v)} мкг/м³`).join(', ')}) показали в ${nf(all24/mod24,1)} раза больше, чем расчёт (${nf(mod24)} мкг/м³)`}
   else if(KR){k=KR.k;kBasis=`за ${KR.days.map(d=>d.slice(8,10)+'.'+d.slice(5,7)).join(', ')} исправные дворовые датчики (без туманных часов) показывали в ${nf(KR.k,1)} раза больше, чем расчёт; данных за последние сутки пока не хватает`;kKind='night'}
   else if(!NOMEAS&&aq.pm2_5>0){k=pmAqi(med)/aq.pm2_5;kBasis='данных за прошлые сутки нет, поэтому множитель взят по последнему часу';kKind='hour'}
   else{k=1;kBasis='измерений нет, поэтому показан расчёт как есть — скорее всего, он занижает смог';kKind='none'}
@@ -538,7 +540,9 @@ function render(D,live){
   $('profNote').textContent=`Сколько мелкой пыли (мкг/м³) обычно бывает в каждый час суток, по данным за ${P.days} ${plural(P.days,'день','дня','дней')}. Красная линия — дворовые датчики (${P.sensors} шт., без часов с туманом), пунктир — компьютерный расчёт CAMS. Пунктир по горизонтали — допустимое за сутки по нормам ВОЗ.`});
  // землетрясения
  const Q=[];for(const e of D.emsc)Q.push({m:e.m,t:new Date(e.t).getTime(),la:e.c[1],lo:e.c[0],dep:Math.abs(e.c[2]),p:REG[e.p]||e.p,src:'EMSC',u:'https://www.seismicportal.eu/eventdetails.html?unid='+encodeURIComponent(e.id)});
- for(const e of D.usgs){const t=+e.t,la=e.c[1],lo=e.c[0];const dup=Q.find(q=>Math.abs(q.t-t)<90e3&&Math.abs(q.la-la)<1&&Math.abs(q.lo-lo)<1);if(dup){dup.src='EMSC + USGS';dup.u=e.u;dup.m=Math.max(dup.m,e.m)}else Q.push({m:e.m,t,la,lo,dep:e.c[2],p:e.p,src:'USGS',u:e.u})}
+ const CTRY={Tajikistan:'Таджикистан',Kyrgyzstan:'Кыргызстан',Kazakhstan:'Казахстан',Uzbekistan:'Узбекистан',China:'Китай',Afghanistan:'Афганистан',Pakistan:'Пакистан',India:'Индия'};
+ const usgsPlace=p=>{const m=/^(\d+) km [A-Z]+ of (.+), ([^,]+)$/.exec(p||'');return m?`${CTRY[m[3]]||m[3]}, ${m[1]} км от ${m[2]}`:(CTRY[(p||'').split(', ').pop()]||p)};
+ for(const e of D.usgs){const t=+e.t,la=e.c[1],lo=e.c[0];const dup=Q.find(q=>Math.abs(q.t-t)<90e3&&Math.abs(q.la-la)<1&&Math.abs(q.lo-lo)<1);if(dup){dup.src='EMSC + USGS';dup.u=e.u;dup.m=Math.max(dup.m,e.m)}else Q.push({m:e.m,t,la,lo,dep:e.c[2],p:usgsPlace(e.p),src:'USGS',u:e.u})}
  for(const q of Q)q.d=km(q.la,q.lo);const QQ=Q.filter(q=>q.d<=500).sort((a,b)=>b.t-a.t);
  section('quakes',()=>{const strong=QQ.reduce((a,b)=>!a||b.m>a.m?b:a,null);
   $('qHead').textContent=!live.usgs&&!live.emsc?'Каталоги землетрясений сейчас не отвечают':QQ.length?`За 30 дней — ${QQ.length} ${plural(QQ.length,'землетрясение','землетрясения','землетрясений')}; сильнейшее (магнитуда ${nf(strong.m,1)}) произошло в ${nf(strong.d)} км от города`:'За 30 дней землетрясений магнитудой от 2,5 в радиусе 500 км не было';
