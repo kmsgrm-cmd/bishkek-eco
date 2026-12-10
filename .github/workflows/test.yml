@@ -1,0 +1,24 @@
+name: Проверка текстов страницы
+# Отрисовывает страницу для каждого часа суток при разных уровнях смога и сбоях источников
+# и проверяет тексты правилами здравого смысла (tests/rules.mjs) и вёрстку на телефоне шириной 360 px.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ["src/**", "tests/**", "index.html", ".github/workflows/test.yml"]
+  workflow_dispatch:
+jobs:
+  texts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: index.html собран из src/
+        run: |
+          python3 src/build.py src/template.html src/snapshot.json /tmp/index.html
+          cmp -s /tmp/index.html index.html || { echo "index.html не пересобран: python3 src/build.py src/template.html src/snapshot.json index.html"; exit 1; }
+      - run: npm i --no-save --no-package-lock playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: node tests/check_texts.mjs --all
