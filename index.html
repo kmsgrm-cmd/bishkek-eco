@@ -115,7 +115,7 @@ html{scroll-padding-top:60px}
   <div class="grid" id="pollut"></div>
   <p class="note">Доля от суточной нормы ВОЗ 2021 года (для озона — от восьмичасовой). Источник — модель CAMS через Open-Meteo, шаг сетки около 10 км.</p>
   <h3>Датчики и станции</h3>
-  <p class="note">Показаны только исправные датчики. Не показываются датчики, которые при влажности выше 85% принимают капли воды за пыль, и датчики, которые за последние 30 дней устойчиво показывают втрое больше или меньше соседних. Разница между дворами в два-три раза бывает настоящей, поэтому такие датчики остаются.</p>
+  <p class="note">Показаны только исправные датчики. Не показываются датчики, которые при влажности выше 85% принимают капли воды за пыль (если у датчика нет своего измерителя влажности, берётся влажность воздуха в городе по прогнозу погоды), и датчики, которые за последние 30 дней устойчиво показывают втрое больше или меньше соседних. Разница между дворами в два-три раза бывает настоящей, поэтому такие датчики остаются.</p>
   <div class="scroll"><table class="stack" id="scTab"></table></div>
   <p class="note" id="scHidden"></p>
 </div></section>
@@ -262,11 +262,18 @@ async function getExt(){const gh='https://raw.githubusercontent.com/kmsgrm-cmd/b
  // предпочитаем источник, где есть средние по датчикам, среди свежих (моложе 2 часов) — самый новый
  const fresh=x=>Date.now()-new Date(x.t).getTime()<2*36e5,good=ok.filter(x=>fresh(x)&&x.sensors&&x.sensors.length);
  const best=(good.length?good:ok).sort((a,b)=>new Date(b.t)-new Date(a.t))[0];
- // суточные средние, которых у нового источника ещё нет, берём у другого (по номеру датчика)
- for(const o of ok)if(o!==best&&fresh(o)&&o.sensors&&best.sensors)for(const s of best.sensors)if(s.pm25_24h==null){const m=o.sensors.find(x=>x.id===s.id);if(m&&m.pm25_24h!=null){s.pm25_24h=m.pm25_24h;s.hum_24h=m.hum_24h}}
- return best}
+ // Каналы видят разный набор датчиков: датчик, который выходит на связь с перерывами, может быть только в одном.
+ // Чтобы цифра на странице не зависела от того, какой канал оказался свежее, датчики объединяются:
+ // по каждому берётся самое свежее среднее за час, а суточное — из любого канала, где оно есть.
+ const fr=ok.filter(fresh);if(fr.length<2)return best;
+ const by={};for(const o of fr)for(const s of o.sensors||[]){const c=by[s.id];
+  if(!c||s.ts>c.ts)by[s.id]={...s,pm25_24h:s.pm25_24h??c?.pm25_24h??null,hum_24h:s.pm25_24h!=null?s.hum_24h:c?.hum_24h??null};
+  else if(c.pm25_24h==null&&s.pm25_24h!=null){c.pm25_24h=s.pm25_24h;c.hum_24h=s.hum_24h}}
+ const iqs=fr.map(o=>o.iqair).filter(x=>x&&x.ts).sort((a,b)=>new Date(b.ts)-new Date(a.ts));
+ const iq24=fr.map(o=>o.iqair_24h).filter(Boolean).sort((a,b)=>b.n-a.n);
+ return {...best,sensors:Object.keys(by).length?Object.values(by):best.sensors,iqair:iqs[0]||best.iqair,iqair_24h:iq24[0]||null}}
 const URLS={
- fc:()=>'https://api.open-meteo.com/v1/forecast?latitude=42.87&longitude=74.59&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure,cloud_cover&hourly=temperature_2m,wind_speed_10m,boundary_layer_height,precipitation&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,uv_index_max,sunrise,sunset&timezone=Asia%2FBishkek&past_days=7&forecast_days=7&wind_speed_unit=ms',
+ fc:()=>'https://api.open-meteo.com/v1/forecast?latitude=42.87&longitude=74.59&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure,cloud_cover&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,boundary_layer_height,precipitation&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,uv_index_max,sunrise,sunset&timezone=Asia%2FBishkek&past_days=7&forecast_days=7&wind_speed_unit=ms',
  aq:()=>'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=42.87&longitude=74.59&current=us_aqi,european_aqi,pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide,dust,uv_index&hourly=pm2_5,pm10&past_days=7&forecast_days=4&timezone=Asia%2FBishkek',
  cities:()=>`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${CITIES.map(c=>c[1]).join(',')}&longitude=${CITIES.map(c=>c[2]).join(',')}&current=us_aqi,pm2_5`,
  osm:()=>'osm.json',
@@ -411,12 +418,17 @@ function render(D,live){
  // 2) Влажность выше 85%: дешёвые датчики принимают капли за пыль. Разовые расхождения между дворами не
  // отсеиваются: это бывают настоящие местные различия, а медиана и так устойчива к одному выбросу.
  const BAD=(D.mdl&&D.mdl.bad_sensors&&!Array.isArray(D.mdl.bad_sensors))?D.mdl.bad_sensors:{};
+ // у части датчиков нет своего датчика влажности: для них берётся влажность воздуха в городе по прогнозу погоды
+ const fH0=fc.hourly||{},iw0=(fH0.time||[]).indexOf(nowLocal()),rhNow=fc.current?.relative_humidity_2m??(iw0>=0?fH0.relative_humidity_2m?.[iw0]:null);
+ const rh24a=iw0>=0?(fH0.relative_humidity_2m||[]).slice(Math.max(0,iw0-23),iw0+1).filter(v=>v!=null):[],rh24=rh24a.length>=18?rh24a.reduce((a,b)=>a+b,0)/rh24a.length:null;
+ for(const r of pm){if(r.h==null&&rhNow!=null){r.h=rhNow;r.hCity=true}if(r.p24!=null&&r.h24==null&&rh24!=null)r.h24=rh24}
  for(const r of pm){const b=BAD[String(r.id)];
-  r.why=b!=null?(b>1?`постоянно завышает показания (в среднем в ${nf(b,1)} раза выше соседних)`:`постоянно занижает показания (в среднем в ${nf(1/b,1)} раза ниже соседних)`)
-   :r.h!=null&&r.h>85?'сбит высокой влажностью':null}
- // страховка: если по списку пришлось бы скрыть все датчики, кроме одного, список не применяется
- if(pm.filter(r=>!r.why).length<2)for(const r of pm)if(r.why&&!r.why.startsWith('сбит'))r.why=null;
- for(const r of pm){if(r.p24!=null&&(r.h24!=null&&r.h24>85))r.bad24=true}
+  r.bad=b!=null?(b>1?`постоянно завышает показания (в среднем в ${nf(b,1)} раза выше соседних)`:`постоянно занижает показания (в среднем в ${nf(1/b,1)} раза ниже соседних)`):null;
+  r.humid=r.h!=null&&r.h>85?(r.hCity?'сбит туманом или сыростью (влажность в городе выше 85%)':'сбит высокой влажностью'):null}
+ // страховка от ошибки в списке неисправных: если по нему пришлось бы скрыть все датчики, кроме одного, он не применяется.
+ // Влажность сюда не входит: в туман неисправный датчик не должен возвращаться в расчёт вместо отсеянных
+ if(pm.filter(r=>!r.bad).length<2)for(const r of pm)r.bad=null;
+ for(const r of pm){r.why=r.bad||r.humid;if(r.p24!=null&&r.h24!=null&&r.h24>85)r.bad24=true}
  const ok=pm.filter(r=>!r.why);const scMed=median(ok.map(r=>r.v.P2));
  const oaq=(X.openaq||[]).filter(s=>s.v.pm25);const oaqMed=median(oaq.map(s=>s.v.pm25.v));
  const S=[];
@@ -427,18 +439,18 @@ function render(D,live){
  if(aq.us_aqi!=null)S.push({model:true,n:'Модель CAMS (Open-Meteo)',tag:'расчёт модели, обновляется раз в час',a:aq.us_aqi,pm:aq.pm2_5,t:fmtLoc(aq.time)});
  const MS=S.filter(x=>!x.model);const NOMEAS=!MS.length;const med=NOMEAS?null:Math.round(median(MS.map(x=>x.a))),c=NOMEAS?null:cat(med),lo=NOMEAS?null:Math.min(...MS.map(x=>x.a)),hi=NOMEAS?null:Math.max(...MS.map(x=>x.a));
  section('air',()=>{
-  if(NOMEAS){$('bigAqi').textContent='—';$('bigAqi').style.color='';$('headline').textContent='Нет свежих измерений воздуха';$('bigCat').textContent='Приборы не передавали данных больше трёх часов.';
+  if(NOMEAS){$('bigAqi').textContent='—';$('bigAqi').style.color='';$('headline').textContent='Нет свежих измерений воздуха';$('bigCat').textContent=pm.length&&pm.every(r=>r.why)?'Все дворовые датчики сейчас сбиты туманом или сыростью или неисправны, а IQAir не передаёт свежих данных.':'Приборы не передавали данных больше трёх часов.';
    $('bigSub').textContent=`Показывать устаревшие цифры мы не будем. ${aq.us_aqi!=null?`Модель CAMS оценивает индекс в ${aq.us_aqi}, но обычно занижает городской смог.`:''} Страница повторит попытку через 10 минут.`;pano(aq.us_aqi||0)}
   else{
   $('bigAqi').textContent=med;$('bigAqi').style.color=c[2];
   $('headline').textContent=HEAD[CATS.indexOf(c)];
   $('bigCat').textContent=`Уровень: ${c[1].toLowerCase()}`;
-  $('bigSub').textContent=`US AQI — медиана измерений по ${MS.length} ${plural(MS.length,'источнику','источникам','источникам')}${MS.length>1?` (от ${lo} до ${hi})`:''}.${AVG?' Используются средние за час, цифра пересчитывается раз в 30 минут.':''}${aq.us_aqi!=null?` Модель CAMS, которая обычно занижает городской смог, даёт ${aq.us_aqi}.`:''}`;
+  $('bigSub').textContent=`US AQI — медиана измерений по ${MS.length} ${plural(MS.length,'источнику','источникам','источникам')}${MS.length>1?` (от ${lo} до ${hi})`:''}.${AVG?' Используются средние за час; данные обновляются каждые 5 минут.':''}${aq.us_aqi!=null?` Модель CAMS, которая обычно занижает городской смог, даёт ${aq.us_aqi}.`:''}`;
   pano(med)}
   $('srcs').innerHTML=S.map(x=>{const k=cat(x.a);return `<div class="row"><div>${esc(x.n)}<br><span class="tag">${esc(x.tag)}</span><div class="note">PM2.5 около ${nf(x.pm)} мкг/м³ · <span class="ts">${esc(x.t)}</span></div></div><div class="bar"><i style="width:${Math.min(100,x.a/3)}%;background:${k[2]}"></i></div><div class="num" style="color:${k[2]}">${x.a}</div></div>`}).join('')+`<p class="note">Шкала полос — от 0 до 300 AQI.</p>`;
   const P=[['PM2.5',aq.pm2_5,15],['PM10',aq.pm10,45],['NO₂',aq.nitrogen_dioxide,25],['SO₂',aq.sulphur_dioxide,40],['O₃',aq.ozone,100],['CO',aq.carbon_monoxide,4000],['Пыль',aq.dust,null]];
   $('pollut').innerHTML=P.map(([n,v,w])=>`<div class="card"><span>${n}</span><b>${nf(v)}<small style="font-size:13px;font-weight:400"> мкг/м³</small></b>${w?`<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,v/w*50)}%;background:${v>w?'var(--red)':'var(--teal)'}"></i></div><span>${nf(v/w*100)}% нормы ВОЗ</span>`:'<span>норма ВОЗ не установлена</span>'}</div>`).join('');
-  const hid=pm.filter(r=>r.why);const rows=ok.map(r=>{const a=aqiPM(r.v.P2),bad=r.why;return `<tr><td>${esc(r.st||'Датчик № '+r.id)} <span class="note">sensor.community</span>${bad?`<span class="tag" style="color:var(--red)">${esc(bad)}</span>`:''}</td><td class="r">${nf(r.v.P2,1)}</td><td class="r">${nf(r.v.P1,1)}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">${r.h==null?'—':nf(r.h)+'%'}</td><td class="r">${nf(r.d,1)} км</td><td>${esc(fmtUTC(scTime(r.ts),{hour:'2-digit',minute:'2-digit'}))}</td></tr>`})
+  const hid=pm.filter(r=>r.why);const rows=ok.map(r=>{const a=aqiPM(r.v.P2),bad=r.why;return `<tr><td>${esc(r.st||'Датчик № '+r.id)} <span class="note">sensor.community</span>${bad?`<span class="tag" style="color:var(--red)">${esc(bad)}</span>`:''}</td><td class="r">${nf(r.v.P2,1)}</td><td class="r">${nf(r.v.P1,1)}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">${r.h==null?'—':nf(r.h)+'%'+(r.hCity?' <span class="note">в городе</span>':'')}</td><td class="r">${nf(r.d,1)} км</td><td>${esc(fmtUTC(scTime(r.ts),{hour:'2-digit',minute:'2-digit'}))}</td></tr>`})
    .concat(oaq.map(s=>{const a=aqiPM(s.v.pm25.v);return `<tr><td>${esc(s.name||'Станция')} <span class="note">OpenAQ${s.prov?' · '+esc(s.prov):''}</span></td><td class="r">${nf(s.v.pm25.v,1)}</td><td class="r">${s.v.pm10?nf(s.v.pm10.v,1):'—'}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">—</td><td class="r">${s.la!=null?nf(km(s.la,s.lo),1)+' км':'—'}</td><td>${esc(fmtUTC(s.v.pm25.ts))}</td></tr>`}));
   $('scTab').innerHTML='<thead><tr><th>Место</th><th class="r">PM2.5'+(AVG?' за час':'')+'</th><th class="r">PM10</th><th class="r">AQI</th><th class="r">Влажность</th><th class="r">От центра</th><th>Время</th></tr></thead><tbody>'+rows.join('')+'</tbody>';
   $('scHidden').textContent=hid.length?`Скрыто ${hid.length} ${plural(hid.length,'датчик','датчика','датчиков')} с недостоверными показаниями: ${hid.map(r=>(r.st||'№ '+r.id)+' — '+r.why).join('; ')}. Они не участвуют ни в расчётах, ни на карте.`:''});
@@ -449,9 +461,9 @@ function render(D,live){
   const lowH=iw>=0?(fH.boundary_layer_height||[]).slice(iw,iw+24).filter(y=>y!=null&&y<200).length:null;
   const A=[
    ['Проветривание',L<=1?'Проветривать можно в любое время.':L<=2?'Проветривайте коротко, по 5–10 минут.':'Проветривайте ненадолго и только в самое чистое время.',best?`Самое чистое время в ближайшие сутки, по модели: ${fmtLoc(best.t)} (PM2.5 около ${nf(best.pm)} мкг/м³).`:''],
-   ['Прогулка с детьми',L<=1?'Без ограничений.':L<=2?'Гулять можно, но не играйте подолгу у дорог.':L<=3?'Не дольше 30–60 минут, вдали от дорог и частного сектора.':'Лучше остаться дома или выйти ненадолго днём.',''],
+   ['Прогулка с детьми',L<=0?'Без ограничений.':L<=1?'Гулять можно; детям с астмой лучше не играть подолгу у дорог.':L<=2?'Дети — чувствительная группа: гуляйте не дольше часа, вдали от дорог и частного сектора, без беготни.':L<=3?'Не дольше 30 минут, днём и вдали от дорог; подвижные игры — дома.':'Лучше остаться дома.',''],
    ['Спорт на улице',L<=0?'Без ограничений.':L<=1?'Людям с чувствительными лёгкими лучше снизить нагрузку.':L<=2?'Интенсивные тренировки лучше перенести в зал.':'Только в помещении.',''],
-   ['Респиратор',L<=2?'Не нужен.':'На улице — респиратор FFP2 или N95, плотно прилегающий к лицу. Медицинская маска от мелких частиц почти не защищает.',''],
+   ['Респиратор',L<=1?'Не нужен.':L<=2?'Детям старше двух лет, пожилым, беременным и людям с болезнями лёгких и сердца — респиратор FFP2 или N95, если долго находиться на улице.':'На улице — респиратор FFP2 или N95, плотно прилегающий к лицу. Медицинская маска от мелких частиц почти не защищает.',''],
    ['Очиститель воздуха',L<=1?'Можно не включать.':'Включите, особенно в детской и спальне.',''],
    ['Рассеивание смога',lowH==null?'Нет данных.':lowH>=12?`Неблагоприятные сутки: ${lowH} ч из 24 слой перемешивания будет ниже 200 м.`:lowH?`Слабое рассеивание ожидается ${lowH} ч из 24.`:'Смог будет хорошо рассеиваться.','По прогнозу модели.']];
   $('advSub').textContent=`Советы рассчитаны по индексу ${med}, уровень — «${c[1].toLowerCase()}». Это общие рекомендации, а не медицинское заключение.`;
@@ -459,9 +471,12 @@ function render(D,live){
  // прогноз на 3 дня
  section('forecast',()=>{const aH=D.aq.hourly,fH=D.fc.hourly,tod=new Date().toLocaleDateString('sv-SE',{timeZone:TZ});
   // поправка модели: суточные средние датчиков против суточного среднего модели — медленно меняющаяся величина
-  const nowI=aH.time.indexOf(nowLocal()),m24=nowI>0?aH.pm2_5.slice(Math.max(0,nowI-23),nowI+1).filter(v=>v!=null):[],mod24=m24.length?m24.reduce((a,b)=>a+b,0)/m24.length:null;
-  const ok24=pm.filter(r=>r.p24!=null&&!r.bad24&&!(r.why&&!r.why.startsWith('сбит'))),meas24=median(ok24.map(r=>r.p24));
-  let k,kBasis;if(meas24!=null&&mod24>0){k=meas24/mod24;kBasis=`за последние сутки дворовые датчики (${ok24.length} шт., медиана ${nf(meas24)} мкг/м³) показывают в ${nf(meas24/mod24,1)} раза больше модели (${nf(mod24)} мкг/м³)`}
+  const nowI=aH.time.indexOf(nowLocal()),m24=nowI>=0?aH.pm2_5.slice(Math.max(0,nowI-23),nowI+1).filter(v=>v!=null):[],mod24=m24.length?m24.reduce((a,b)=>a+b,0)/m24.length:null;
+  const ok24=pm.filter(r=>r.p24!=null&&!r.bad24&&!r.bad),meas24=median(ok24.map(r=>r.p24));
+  // суточное среднее по тем же источникам, что и главная цифра: IQAir и медиана исправных датчиков
+  const iq24=X.iqair_24h&&X.iqair_24h.n>=12?X.iqair_24h.pm:null,M24=[];if(iq24!=null)M24.push(['IQAir',iq24]);if(meas24!=null)M24.push([`медиана дворовых датчиков (${ok24.length} шт.)`,meas24]);
+  const all24=median(M24.map(x=>x[1]));
+  let k,kBasis;if(all24!=null&&mod24>0){k=all24/mod24;kBasis=`за последние сутки ${M24.length>1?'измерения в среднем':'измерения'} (${M24.map(([n,v])=>`${n} — ${nf(v)} мкг/м³`).join(', ')}) в ${nf(all24/mod24,1)} раза выше модели (${nf(mod24)} мкг/м³)`}
   else if(!NOMEAS&&aq.pm2_5>0){k=pmAqi(med)/aq.pm2_5;kBasis='суточных данных датчиков нет, поэтому поправка взята по текущему часу и менее надёжна'}
   else{k=1;kBasis='измерений нет, поэтому показана модель без поправки — она, скорее всего, занижает смог'}
   k=Math.min(6,Math.max(1,k));
@@ -477,7 +492,7 @@ function render(D,live){
    return `<div class="card"><span>${esc(name)}, ${esc(new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'}))}</span><b style="color:${cat(a)[2]}">≈ ${a}</b><span class="risk" style="background:${r[1]}">Риск смога: ${r[0]}</span><span style="display:block">Ожидаемый уровень — ${esc(cat(a)[1].toLowerCase())}. Ветер в среднем ${nf(wind,1)} м/с; слой перемешивания ниже 200 м — ${low} ${plural(low,'час','часа','часов')} из ${bl.length}; осадки — ${nf(prec,1)} мм.</span></div>`}).filter(Boolean);
   $('fcst').innerHTML=cards.length?cards.join(''):'<p class="empty">Прогноз сейчас недоступен: модель качества воздуха или прогноз погоды не ответили. Страница повторит попытку через 10 минут.</p>';
   if(!cards.length){$('fcstNote').textContent='';return}
-  $('fcstNote').textContent=`Ожидаемый индекс — среднесуточный PM2.5 по модели CAMS, умноженный на поправочный коэффициент ${nf(k,1)}: ${kBasis}. Коэффициент считается по суточным средним и ограничен пределами от 1 до 6, поэтому кратковременные скачки датчиков на прогноз не влияют. Осадки и ветер очищают воздух, низкий слой перемешивания запирает смог у земли.`});
+  $('fcstNote').textContent=`Ожидаемый индекс — среднесуточный PM2.5 по модели CAMS, умноженный на поправочный коэффициент ${nf(k,1)}: ${kBasis}. Коэффициент считается по суточным средним тех же источников, что и цифра вверху страницы, и ограничен пределами от 1 до 6, поэтому кратковременные скачки датчиков на прогноз не влияют. Осадки и ветер очищают воздух, низкий слой перемешивания запирает смог у земли.`});
  // суточный профиль
  section('trends',()=>{const P=D.prof;if(!P){chart($('profFig'),[],[{ys:[]}],{});$('profNote').textContent='Суточный профиль появится после ближайшего запуска сборщика данных.';return}
   const hrs=[...Array(24)].map((_,i)=>i),cur=+new Date().toLocaleString('sv-SE',{timeZone:TZ}).slice(11,13);
@@ -539,7 +554,7 @@ function render(D,live){
  if(X.t)st+=extAge>1.5?` Внимание: данные станций и датчиков не обновлялись с ${fmtUTC(X.t)} — устаревшие показания в расчётах не используются.`:` Данные станций — на ${fmtUTC(X.t,{hour:'2-digit',minute:'2-digit'})}.`;
  if(fail.length)st+=` Не ответили: ${fail.map(k=>NAMES[k]).join(', ')}; повторная попытка через 10 минут.`;
  $('stat').textContent=st;
- $('foot').textContent='Открытые источники запрашиваются прямо из браузера и обновляются каждые 10 минут, пока страница открыта. Данные, для которых нужны ключи (IQAir, OpenAQ, WAQI), собираются через GitHub Actions раз в 30 минут.';
+ $('foot').textContent='Открытые источники запрашиваются прямо из браузера и обновляются каждые 10 минут, пока страница открыта. Дворовые датчики, IQAir и WAQI собирает сборщик на Cloudflare: датчики — каждые 5 минут, IQAir и WAQI — раз в 30 минут. Если он недоступен, страница берёт запасную копию, которую раз в 30 минут собирает GitHub Actions.';
 }
 
 const EMPTY={fc:{current:{},hourly:{time:[]},daily:{time:[]}},aq:{current:{},hourly:{time:[],pm2_5:[]}},cities:[],ext:null,osm:null,prof:null,mdl:null,usgs:[],emsc:[],sc:[],fl:{time:[],river_discharge:[]}};
