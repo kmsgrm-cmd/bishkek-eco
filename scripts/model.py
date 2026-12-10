@@ -123,7 +123,8 @@ def city_series(hist):
             if len(others) >= 2 and statistics.median(others) > 0:
                 ratios.setdefault(sid, []).append(v / statistics.median(others))
     bad = {sid for sid, rs in ratios.items() if len(rs) >= 5 and not (0.5 <= statistics.median(rs) <= 2)}
-    print("неисправные датчики:", {sid: round(statistics.median(ratios[sid]), 2) for sid in bad}, file=sys.stderr)
+    bad_r = {sid: round(statistics.median(ratios[sid]), 2) for sid in bad}
+    print("неисправные датчики:", bad_r, file=sys.stderr)
     out = {}
     for d, r in hist.items():
         if not isinstance(r, dict) or "s" not in r or "lblh" not in r:
@@ -131,7 +132,7 @@ def city_series(hist):
         v = [x for k, x in r["s"].items() if k not in bad]
         if len(v) >= 2:
             out[d] = {**{k: x for k, x in r.items() if k != "s"}, "pm": round(statistics.median(v), 1), "n": len(v)}
-    return out, sorted(bad)
+    return out, bad_r
 
 
 # ---------- погода и CAMS ----------
