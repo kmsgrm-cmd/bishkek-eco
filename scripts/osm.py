@@ -102,12 +102,14 @@ def thin(r, tol=0.0008):
 import math
 out["districts"] = []
 try:
-    rels = overpass('[out:json][timeout:180];rel["boundary"="administrative"]["name"~"^(Ленинский|Октябрьский|Первомайский|Свердловский) район$"]'
-                   f'({BBOX});out geom;')["elements"]
+    tags = overpass(f'[out:json][timeout:120];rel["boundary"="administrative"]({BBOX});out tags;')["elements"]
+    print("границы в рамке:", [(e["id"], e["tags"].get("admin_level"), e["tags"].get("name"), e["tags"].get("name:ru")) for e in tags])
+    ids = [e["id"] for e in tags if any(d[:6].lower() in " ".join(v for k, v in e["tags"].items() if k.startswith("name")).lower() for d in DISTRICTS)]
+    rels = overpass(f'[out:json][timeout:180];rel(id:{",".join(map(str, ids))});out geom;')["elements"] if ids else []
     for rel in rels:
         t = rel.get("tags", {})
-        name = t.get("name:ru") or t.get("name") or ""
-        key = next((d for d in DISTRICTS if name.startswith(d)), None)
+        names = " ".join(v for k, v in t.items() if k.startswith("name")).lower()
+        key = next((d for d in DISTRICTS if d[:6].lower() in names), None)
         if not key or any(x["name"] == key + " район" for x in out["districts"]):
             continue
         rr = [[list(p) for p in thin(r)] for r in rings(rel)]
