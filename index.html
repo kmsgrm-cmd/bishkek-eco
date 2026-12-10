@@ -137,10 +137,10 @@ html{scroll-padding-top:60px}
 
 <section class="band alt" id="air" data-tab="air"><div class="wrap">
   <h2>Что показывают приборы</h2>
-  <p class="sub">Главная вредная примесь зимой — мелкая пыль PM2.5: частицы дыма и сажи в 30 раз тоньше волоса. Они проникают глубоко в лёгкие. Разные приборы измеряют эту пыль по-разному. Точнее всего — приборы IQAir. Дешёвые дворовые датчики в туман и сырость завышают цифры. Компьютерный расчёт CAMS оценивает весь город сразу и грубо, обычно занижая смог. Поэтому здесь показаны все три источника.</p>
+  <p class="sub">Главная вредная примесь зимой — мелкая пыль PM2.5: частицы дыма и сажи в 30 раз тоньше волоса. Они проникают глубоко в лёгкие. Разные приборы измеряют эту пыль по-разному. Точнее всего — приборы IQAir. Дешёвые дворовые датчики в туман и сырость завышают показания. Компьютерный расчёт CAMS оценивает весь город сразу и грубо, обычно занижая смог. Поэтому здесь показаны все три источника.</p>
   <div class="srcs" id="srcs"></div>
   <div class="grid" id="pollut"></div>
-  <p class="note">Проценты — доля от допустимого за сутки по нормам Всемирной организации здравоохранения (для озона — за 8 часов). Это не измерения, а компьютерный расчёт CAMS для квадрата 10 на 10 км вокруг центра.</p>
+  <p class="note">Проценты — доля от допустимого за сутки по нормам Всемирной организации здравоохранения (для озона — за 8 часов). Мелкая пыль — по приборам, если они работают; остальное не измеряется, это компьютерный расчёт CAMS для квадрата 10 на 10 км вокруг центра.</p>
   <h3>Датчики и станции</h3>
   <p class="note">Здесь только исправные датчики. В туман и сырость (влажность выше 85%) дешёвый датчик принимает капли воды за пыль, поэтому такие показания убираются. Если у датчика нет своего измерителя влажности, берётся влажность по городу. Убираются и датчики, которые месяц подряд показывают втрое больше или втрое меньше соседей: они, скорее всего, сломаны. Разница между дворами в два-три раза бывает настоящей, поэтому такие датчики остаются.</p>
   <div class="scroll"><table class="stack" id="scTab"></table></div>
@@ -149,7 +149,7 @@ html{scroll-padding-top:60px}
 
 <section class="band" id="forecast" data-tab="forecast"><div class="wrap">
   <h2>Прогноз смога</h2>
-  <p class="sub">Прогноз строится на компьютерном расчёте CAMS. Расчёт обычно занижает бишкекский смог, поэтому его цифры умножаются на то, во сколько раз приборы в последние сутки показывали больше. Это ориентир, а не точный прогноз.</p>
+  <p class="sub">Прогноз строится на компьютерном расчёте CAMS. Расчёт обычно занижает бишкекский смог, поэтому его значения умножаются на то, во сколько раз приборы в последние сутки показывали больше. Это ориентир, а не точный прогноз.</p>
   <h3>Ближайшие сутки по часам</h3>
   <p class="sub" id="hrSub"></p>
   <div class="fcst" id="hrParts"></div>
@@ -239,9 +239,9 @@ html{scroll-padding-top:60px}
       <li>Ставьте очиститель туда, где проводите больше всего времени, прежде всего в спальню и детскую.</li>
       <li>Меняйте фильтр по графику производителя: в сезон смога он забивается быстрее.</li></ul></div>
     <div class="card"><h3>Как проветривать</h3>
-      <ul><li>Проветривайте коротко, по 5–10 минут, в самое чистое время. Обычно это середина дня: воздух прогревается, и смог поднимается выше.</li>
+      <ul><li>Проветривайте коротко, по 5–10 минут, в самое чистое время. Когда оно будет в ближайшие сутки, подсказывает блок «Советы на сегодня».</li>
       <li>Вечером и ночью, когда топятся печи, а воздух у земли остывает, смог обычно сильнее всего: окна лучше держать закрытыми. В какие часы смог обычно сильнее, видно на графике во вкладке «Прогноз», в разделе «Почему над городом стоит смог».</li>
-      <li>Самое удачное время на ближайшие сутки показано в блоке «Советы на сегодня».</li>
+      
       <li>Совсем без проветривания нельзя: в закрытой квартире копятся углекислый газ и влага.</li></ul></div>
     <div class="card"><h3>В квартире и доме</h3>
       <ul><li>Не курите в помещении и не жгите свечи и благовония: от них в воздухе те же мелкие частицы.</li>
@@ -483,7 +483,7 @@ function render(D,live){
   $('distChips').innerHTML=!NOMEAS&&DIST.some(d=>d.a!=null)?'<span class="chip" style="border:0;background:none;padding-inline:0">По районам:</span>'+DIST.map(d=>d.a==null?`<span class="chip" title="В этом районе сейчас нет исправных датчиков">${esc(d.short)}: нет датчиков</span>`:`<span class="chip" title="${d.n} ${plural(d.n,'датчик','датчика','датчиков')}"><i style="background:${cat(d.a)[2]}"></i>${esc(d.short)} <b>${d.a}</b></span>`).join(''):''});
  section('air',()=>{
   if(NOMEAS){$('bigAqi').textContent='—';$('bigAqi').style.color='';$('headline').textContent='Нет свежих измерений воздуха';$('bigCat').textContent=pm.length&&pm.every(r=>r.why)?'Все дворовые датчики сейчас неисправны или ошибаются из-за тумана, а IQAir не присылает свежих данных.':'Приборы не присылают данных больше трёх часов.';
-   $('bigCat').textContent+=` Старые цифры мы не показываем. ${aq.us_aqi!=null?`Компьютерный расчёт даёт ${aq.us_aqi}, но он обычно занижает смог. `:''}Страница проверит данные снова через 10 минут.`;$('bigSub').textContent='';pano(aq.us_aqi||0)}
+   $('bigCat').textContent+=` Старые показания мы не используем. ${aq.us_aqi!=null?`Компьютерный расчёт даёт ${aq.us_aqi}, но он обычно занижает смог. `:''}Страница проверит данные снова через 10 минут.`;$('bigSub').textContent='';pano(aq.us_aqi||0)}
   else{
   $('bigAqi').textContent=med;$('bigAqi').style.color=c[2];
   $('headline').textContent=HEAD[CATS.indexOf(c)];
@@ -495,7 +495,8 @@ function render(D,live){
   $('bigSub').textContent=how+(scMed==null?'':AVG?' Показания — средние за последний час, число обновляется каждые 5 минут.':' Число обновляется каждые 5 минут.');
   pano(med)}
   $('srcs').innerHTML=S.map(x=>{const k=cat(x.a);return `<div class="row"><div>${esc(x.n)}<br><span class="tag">${esc(x.tag)}</span><div class="note">мелкой пыли около ${nf(x.pm)} мкг/м³ · <span class="ts">${esc(x.t)}</span></div></div><div class="bar"><i style="width:${Math.min(100,x.a/3)}%;background:${k[2]}"></i></div><div class="num" style="color:${k[2]}">${x.a}</div></div>`}).join('')+`<p class="note">Справа — индекс загрязнения. Полоса заполняется целиком при индексе 300.</p>`;
-  const P=[['Мелкая пыль PM2.5',aq.pm2_5,15],['Пыль PM10',aq.pm10,45],['Диоксид азота NO₂ (выхлопы)',aq.nitrogen_dioxide,25],['Сернистый газ SO₂ (уголь)',aq.sulphur_dioxide,40],['Озон O₃',aq.ozone,100],['Угарный газ CO',aq.carbon_monoxide,4000],['Пыль из пустынь',aq.dust,null]];
+  const mPM=NOMEAS?null:median(MS.map(x=>x.pm).filter(v=>v!=null));
+  const P=[[mPM!=null?'Мелкая пыль PM2.5 (по приборам)':'Мелкая пыль PM2.5',mPM??aq.pm2_5,15],['Пыль PM10',aq.pm10,45],['Диоксид азота NO₂ (выхлопы)',aq.nitrogen_dioxide,25],['Сернистый газ SO₂ (уголь)',aq.sulphur_dioxide,40],['Озон O₃',aq.ozone,100],['Угарный газ CO',aq.carbon_monoxide,4000],['Пыль из пустынь',aq.dust,null]];
   $('pollut').innerHTML=P.map(([n,v,w])=>`<div class="card"><span>${n}</span><b>${nf(v)}<small style="font-size:13px;font-weight:400"> мкг/м³</small></b>${w?`<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,v/w*50)}%;background:${v>w?'var(--red)':'var(--teal)'}"></i></div><span>${nf(v/w*100)}% допустимого</span>`:'<span>нормы нет</span>'}</div>`).join('');
   const hid=pm.filter(r=>r.why);const rows=ok.map(r=>{const a=aqiPM(r.v.P2),bad=r.why;return `<tr><td>${esc(r.st||'Датчик № '+r.id)} <span class="note">${r.dist?esc(r.dist)+' · ':''}sensor.community</span>${bad?`<span class="tag" style="color:var(--red)">${esc(bad)}</span>`:''}</td><td class="r">${nf(r.v.P2,1)}</td><td class="r">${nf(r.v.P1,1)}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">${r.h==null?'—':nf(r.h)+'%'+(r.hCity?' <span class="note">в городе</span>':'')}</td><td class="r">${nf(r.d,1)} км</td><td>${esc(fmtUTC(scTime(r.ts),{hour:'2-digit',minute:'2-digit'}))}</td></tr>`})
    .concat(oaq.map(s=>{const a=aqiPM(s.v.pm25.v);return `<tr><td>${esc(s.name||'Станция')} <span class="note">OpenAQ${s.prov?' · '+esc(s.prov):''}</span></td><td class="r">${nf(s.v.pm25.v,1)}</td><td class="r">${s.v.pm10?nf(s.v.pm10.v,1):'—'}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">—</td><td class="r">${s.la!=null?nf(km(s.la,s.lo),1)+' км':'—'}</td><td>${esc(fmtUTC(s.v.pm25.ts))}</td></tr>`}));
@@ -564,21 +565,23 @@ function render(D,live){
   k=Math.min(6,Math.max(1,k));
   const days=[0,1,2].map(i=>new Date(Date.now()+i*864e5).toLocaleDateString('sv-SE',{timeZone:TZ}));
   // погода для смога — отдельно от ожидаемого уровня, чтобы подписи не спорили с числом
-  const RISK=[['смог уходит','#3a9d4e'],['смог уходит плохо','#c9a100'],['смог стоит над городом','#ec7f1c'],['смог почти весь день над городом','#d8232a']];
+  const RISK=[['разгоняет смог','#3a9d4e'],['плохо разгоняет смог','#c9a100'],['смог застаивается','#ec7f1c'],['смог застаивается почти весь день','#d8232a']];
   const MINI=[];
-  const cards=days.map((d,i)=>{const pmv=aH.time.map((t,j)=>t.startsWith(d)?aH.pm2_5[j]:null).filter(v=>v!=null);
-   const idx=fH.time.map((t,j)=>t.startsWith(d)?j:-1).filter(j=>j>=0);if(!pmv.length||!idx.length)return null;
+  const nowH=nowLocal();
+  // «Сегодня» — только оставшиеся часы: прошедшие уже видны в измерениях, и среднее за весь день спорило бы с числом вверху
+  const cards=days.map((d,i)=>{const keep=t=>t.startsWith(d)&&(i>0||t>=nowH);const pmv=aH.time.map((t,j)=>keep(t)?aH.pm2_5[j]:null).filter(v=>v!=null);
+   const idx=fH.time.map((t,j)=>keep(t)?j:-1).filter(j=>j>=0);if(!pmv.length||!idx.length)return null;
    const bl=idx.map(j=>fH.boundary_layer_height?.[j]).filter(v=>v!=null),wi=idx.map(j=>fH.wind_speed_10m?.[j]).filter(v=>v!=null),pr=idx.map(j=>fH.precipitation?.[j]||0);
    const low=bl.filter(v=>v<200).length,wind=wi.length?wi.reduce((a,b)=>a+b,0)/wi.length:null,prec=pr.reduce((a,b)=>a+b,0);
    const pm=pmv.reduce((a,b)=>a+b,0)/pmv.length*k,a=aqiPM(pm);
-   let s=low/24*2+(wind==null?0:wind<1.5?1:wind<3?.5:0)-(prec>=2?.5:0);const r=RISK[Math.max(0,Math.min(3,Math.floor(s)))];
-   const wd=new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{weekday:'long'}),name=i===0?'Сегодня':i===1?'Завтра':wd[0].toUpperCase()+wd.slice(1);
-   MINI.push(`<div class="card"><span>${esc(name)}</span><b style="color:${cat(a)[2]}">≈ ${a}</b><span>${esc(cat(a)[1].toLowerCase())}</span></div>`);
-   return `<div class="card"><span>${esc(name)}, ${esc(new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'}))}</span><b style="color:${cat(a)[2]}">≈ ${a}</b><span class="risk" style="background:${r[1]}">Погода: ${r[0]}</span><span style="display:block">Ожидаемый уровень — «${esc(cat(a)[1].toLowerCase())}». Ветер ${nf(wind,1)} м/с. Смог у земли — ${low} ${plural(low,'час','часа','часов')} из ${bl.length}. ${prec>=0.05?`Осадки — ${nf(prec,1)} мм.`:'Без осадков.'}</span></div>`}).filter(Boolean);
+   let s=low/Math.max(1,bl.length)*2+(wind==null?0:wind<1.5?1:wind<3?.5:0)-(prec>=2?.5:0);const r=RISK[Math.max(0,Math.min(3,Math.floor(s)))];
+   const wd=new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{weekday:'long'}),name=i===0?'Сегодня до конца дня':i===1?'Завтра':wd[0].toUpperCase()+wd.slice(1);
+   MINI.push(`<div class="card"><span>${esc(i===0?'Сегодня':name)}</span><b style="color:${cat(a)[2]}">≈ ${a}</b><span>${esc(cat(a)[1].toLowerCase())}</span></div>`);
+   return `<div class="card"><span>${esc(name)}, ${esc(new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'}))}</span><b style="color:${cat(a)[2]}">≈ ${a}</b><span class="risk" style="background:${r[1]}">Погода: ${r[0]}</span><span style="display:block">Ожидаемый уровень — «${esc(cat(a)[1].toLowerCase())}». ${wind==null?'':wind<1.5?`Ветер слабый, ${nf(wind,1)} м/с, смог почти не уносит.`:`Ветер ${nf(wind,1)} м/с.`} Воздух застаивается у земли ${low} ${plural(low,'час','часа','часов')} из ${bl.length}. ${prec>=0.05?`Осадки — ${nf(prec,1)} мм.`:'Без осадков.'}</span></div>`}).filter(Boolean);
   $('sumFc').innerHTML=MINI.length?MINI.join(''):'<p class="empty">Прогноз сейчас недоступен.</p>';
   $('fcst').innerHTML=cards.length?cards.join(''):'<p class="empty">Прогноз сейчас недоступен: не ответил расчёт загрязнения или прогноз погоды. Страница проверит данные снова через 10 минут.</p>';
   if(!cards.length){$('fcstNote').textContent='';return}
-  $('fcstNote').textContent=`Как считается: компьютерный расчёт CAMS на каждый день умножен на ${nf(k,1)}, потому что ${kBasis}. ${kKind==='day'?'Множитель считается по целым суткам, поэтому случайные скачки датчиков на прогноз не влияют.':kKind==='night'?'Когда за последние сутки наберётся достаточно данных, множитель пересчитается по ним.':kKind==='hour'?'Множитель по одному часу ненадёжен, и прогноз может заметно ошибаться.':''} Множитель не бывает больше 6. Строка «Погода» показывает, уйдёт ли смог: его уносят ветер и осадки, а в безветрие, особенно когда сверху лежит тёплый воздух, он остаётся над городом.`});
+  $('fcstNote').textContent=`Как считается: компьютерный расчёт CAMS на каждый день умножен на ${nf(k,1)}, потому что ${kBasis}. ${kKind==='day'?'Множитель считается по целым суткам, поэтому случайные скачки датчиков на прогноз не влияют.':kKind==='night'?'Когда за последние сутки наберётся достаточно данных, множитель пересчитается по ним.':kKind==='hour'?'Множитель по одному часу ненадёжен, и прогноз может заметно ошибаться.':''} Множитель не бывает больше 6. Строка «Погода» показывает, разгонит ли погода смог: его уносят ветер и осадки, а в безветрие, особенно когда сверху лежит тёплый воздух, он остаётся над городом.`});
  // почасовой прогноз на сутки
  section('forecast',()=>{const show=v=>{for(const id of['hrParts','hrFig'])$(id).style.display=v?'':'none'};
   if(!FHH.length){show(false);$('hrSub').textContent=NOMEAS?'Свежих измерений нет, поэтому прогноза по часам нет.':X.fc_hourly&&X.fc_hourly.wait==='iqair24'?`Прогноз по часам появится, когда накопится хотя бы 12 часов данных с точных приборов IQAir (сейчас ${X.fc_hourly.n_iq||0} ${plural(X.fc_hourly.n_iq||0,'час','часа','часов')}). По одним дворовым датчикам он был бы ненадёжным. Ниже — прогноз по дням.`:'Прогноза по часам пока нет: для него нужны измерения за целые сутки, а их ещё не хватает. Ниже — прогноз по дням.';$('hrNote').textContent='';return}
@@ -654,7 +657,7 @@ function render(D,live){
  $('dot').className='dot'+(fail.length||extAge==null||extAge>1.5?'':' live');
  const tnow=new Date().toLocaleTimeString('ru-RU',{timeZone:TZ,hour:'2-digit',minute:'2-digit'});
  let st=`Обновлено в ${tnow} по бишкекскому времени.`;
- if(X.t)st+=extAge>1.5?` Внимание: данные приборов не обновлялись с ${fmtUTC(X.t)}, поэтому старые цифры не используются.`:` Данные приборов — на ${fmtUTC(X.t,{hour:'2-digit',minute:'2-digit'})}.`;
+ if(X.t)st+=extAge>1.5?` Внимание: данные приборов не обновлялись с ${fmtUTC(X.t)}, поэтому старые показания не используются.`:` Данные приборов — на ${fmtUTC(X.t,{hour:'2-digit',minute:'2-digit'})}.`;
  if(fail.length)st+=` Не ответили: ${fail.map(k=>NAMES[k]).join(', ')}; проверим снова через 10 минут.`;
  $('stat').textContent=st;
  $('foot').textContent='Пока страница открыта, она обновляется каждые 10 минут. Показания дворовых датчиков собираются каждые 5 минут, данные IQAir — раз в 30 минут. Если основной сборщик данных не отвечает, страница берёт запасную копию.';
