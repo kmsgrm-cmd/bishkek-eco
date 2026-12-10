@@ -12,14 +12,14 @@ jobs:
     timeout-minutes: 10
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_ACCOUNT_ID: fca43d63a5b01ab88ab323e8dc49451a  # идентификатор аккаунта не секрет
     steps:
       - uses: actions/checkout@v4
       - name: Проверить, что Cloudflare подключён
         id: chk
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "Секреты CLOUDFLARE_API_TOKEN и CLOUDFLARE_ACCOUNT_ID ещё не добавлены — пропускаю установку."; echo "skip=1" >> $GITHUB_OUTPUT
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "Секрет CLOUDFLARE_API_TOKEN ещё не добавлен — пропускаю установку."; echo "skip=1" >> $GITHUB_OUTPUT
           fi
       - name: Хранилище KV (создаётся один раз)
         if: steps.chk.outputs.skip != '1'

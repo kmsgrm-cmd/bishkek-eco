@@ -2,6 +2,7 @@ name = "bishkek-eco"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+account_id = "fca43d63a5b01ab88ab323e8dc49451a"
 
 [triggers]
 crons = ["*/5 * * * *"]
