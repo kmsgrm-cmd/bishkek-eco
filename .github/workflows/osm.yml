@@ -22,4 +22,4 @@ jobs:
           git add osm.json
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Обновление источников смога из OpenStreetMap"
-          git pull --rebase -q && git push -q
+          git pull --rebase -X theirs -q && git push -q
