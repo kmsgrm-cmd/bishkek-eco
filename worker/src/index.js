@@ -281,7 +281,9 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const cors = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=60' };
-    if (url.pathname === '/tick') { // ручной запуск сбора, не чаще раза в 4 минуты
+    if (url.pathname === '/tick') { // ручной запуск сбора: только с секретным ключом TICK_KEY и не чаще раза в 4 минуты
+      // без ключа адрес открыт всем, а каждый запуск — запись в KV (на бесплатном тарифе их 1000 в сутки)
+      if (!env.TICK_KEY || url.searchParams.get('key') !== env.TICK_KEY) return new Response('Ручной запуск отключён', { status: 403, headers: cors });
       const st = await env.KV.get('state', 'json');
       const age = st?.data ? Date.now() - Date.parse(st.data.t) : Infinity;
       if (age < 4 * 6e4) return new Response('Данные свежие, сбор не нужен', { headers: cors });

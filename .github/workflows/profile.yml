@@ -21,7 +21,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for w in data.yml osm.yml profile.yml model.yml; do gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$w/enable" || true; done
+          for w in data.yml osm.yml profile.yml model.yml worker.yml; do gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$w/enable" || true; done
       - run: python3 scripts/profile.py profile.json
       - name: Сохранить
         run: |

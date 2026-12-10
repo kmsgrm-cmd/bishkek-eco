@@ -20,7 +20,9 @@ LAT, LON = 42.87, 74.59
 TZ = timezone(timedelta(hours=6))
 HIST, MODEL, LOG = "history.json", "model.json", "forecast_log.json"
 # отопительные сезоны: модель учится только на них, летом смог устроен иначе
-SEASONS = [(date(2024, 10, 15), date(2025, 3, 31)), (date(2025, 10, 15), date(2026, 3, 31)), (date(2026, 10, 15), date(2027, 3, 31))]
+# (с 15 октября по 31 марта, начиная с 2024 года; новый сезон добавляется сам)
+_t = datetime.now(timezone(timedelta(hours=6))).date()
+SEASONS = [(date(y, 10, 15), date(y + 1, 3, 31)) for y in range(2024, (_t.year if _t.month >= 10 else _t.year - 1) + 1)]
 FEATS = ["lblh", "wind", "inv", "rain", "t2m"]
 LAMBDA = 5.0
 
@@ -354,6 +356,12 @@ def main():
         hit_m += cat(am) == cat(a); hit_b += cat(ab) == cat(a); n += 1
     model = fit(rows_y) if len(rows_y) >= 20 else None
     out = {"date": today.isoformat(), "days": len(rows_y), "bad_sensors": bad, "period": [days[0], days[-1]] if days else None, "model": model}
+    # Поправка «измерения / модель» за последние сутки с данными (медиана по трём последним дням за неделю):
+    # страница берёт её для прогноза на три дня, пока в живых данных нет суточных средних.
+    # Здесь влажные часы уже отброшены и неисправные датчики исключены, так что это надёжнее, чем один текущий час.
+    kd = [(r["d"], min(6, max(1, r["pm"] / r["cams"]))) for r in rows if r["cams"] > 0 and r["d"] >= (today - timedelta(days=7)).isoformat()][-3:]
+    if kd:
+        out["k_recent"] = {"k": round(statistics.median(k for _, k in kd), 2), "days": [d for d, _ in kd]}
     if n:
         out["check"] = {"n": n, "mae_model": round(statistics.mean(err_m), 1), "mae_base": round(statistics.mean(err_b), 1),
                         "hit_model": round(hit_m / n, 3), "hit_base": round(hit_b / n, 3)}
