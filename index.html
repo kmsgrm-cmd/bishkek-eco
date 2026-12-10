@@ -248,11 +248,13 @@ const startDate=()=>new Date(Date.now()-30*864e5).toISOString().slice(0,10);
 const nowLocal=()=>new Date().toLocaleString('sv-SE',{timeZone:TZ}).slice(0,13).replace(' ','T')+':00';
 const CITIES=[['Бишкек',42.87,74.59,null],['Алматы',43.24,76.89,'almaty'],['Ташкент',41.31,69.28,'tashkent'],['Душанбе',38.56,68.79,'dushanbe'],['Астана',51.17,71.45,'astana'],['Москва',55.76,37.62,'moscow'],['Улан-Батор',47.89,106.91,'ulaanbaatar'],['Пекин',39.9,116.4,'beijing'],['Дели',28.61,77.21,'delhi'],['Стамбул',41.01,28.98,'istanbul'],['Берлин',52.52,13.4,'berlin']];
 // Данные со станций: сборщик на Cloudflare (основной) и копия от GitHub Actions (запасной); берётся более свежий
-const WORKER='';
+const WORKER='https://bishkek-eco.komsagram.workers.dev';
 async function getExt(){const gh='https://raw.githubusercontent.com/kmsgrm-cmd/bishkek-eco/data/data.json?t='+Math.floor(Date.now()/3e5);
  const rs=await Promise.allSettled([WORKER?get(WORKER+'/data.json'):Promise.reject(),get(gh)]);
  const ok=rs.filter(r=>r.status==='fulfilled'&&r.value&&r.value.t).map(r=>r.value);if(!ok.length)throw new Error('нет данных');
- return ok.sort((a,b)=>new Date(b.t)-new Date(a.t))[0]}
+ // предпочитаем источник, где есть средние по датчикам, среди свежих (моложе 2 часов) — самый новый
+ const fresh=x=>Date.now()-new Date(x.t).getTime()<2*36e5,good=ok.filter(x=>fresh(x)&&x.sensors&&x.sensors.length);
+ return (good.length?good:ok).sort((a,b)=>new Date(b.t)-new Date(a.t))[0]}
 const URLS={
  fc:()=>'https://api.open-meteo.com/v1/forecast?latitude=42.87&longitude=74.59&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure,cloud_cover&hourly=temperature_2m,wind_speed_10m,boundary_layer_height,precipitation&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,uv_index_max,sunrise,sunset&timezone=Asia%2FBishkek&past_days=7&forecast_days=7&wind_speed_unit=ms',
  aq:()=>'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=42.87&longitude=74.59&current=us_aqi,european_aqi,pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide,dust,uv_index&hourly=pm2_5,pm10&past_days=7&forecast_days=4&timezone=Asia%2FBishkek',
