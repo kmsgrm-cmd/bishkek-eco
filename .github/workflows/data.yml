@@ -1,4 +1,7 @@
 name: Обновление данных
+# GitHub запускает задачи по расписанию с большими пропусками (на деле раз в 1,5 часа вместо 30 минут).
+# Поэтому каждый запуск сам работает почти 6 часов, собирая данные каждые 30 минут, а в конце запускает
+# себя заново. Расписание остаётся страховкой: если цепочка прервётся, первый же плановый запуск её возобновит.
 on:
   schedule:
     - cron: "7,37 * * * *"
@@ -8,25 +11,46 @@ on:
     paths: ["scripts/fetch.py", ".github/workflows/data.yml"]
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: data
   cancel-in-progress: false
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
-      - name: Собрать данные
+      - name: Собирать данные каждые 30 минут
         env:
           IQAIR_KEY: ${{ secrets.IQAIR_KEY }}
           WAQI_TOKEN: ${{ secrets.WAQI_TOKEN }}
           OPENAQ_KEY: ${{ secrets.OPENAQ_KEY }}
-        run: python3 scripts/fetch.py /tmp/data.json
-      - name: Опубликовать в ветку data
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          cd /tmp && mkdir pub && cd pub && git init -q -b data
-          cp /tmp/data.json .
-          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" add data.json
-          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Данные $(date -u +%FT%TZ)"
-          git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+          publish() {
+            rm -rf /tmp/pub && mkdir /tmp/pub && cd /tmp/pub && git init -q -b data
+            cp /tmp/data.json .
+            git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" add data.json
+            git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Данные $(date -u +%FT%TZ)"
+            git push -fq "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" data
+            cd "$GITHUB_WORKSPACE"
+          }
+          # суточный профиль: если по расписанию он не запускался больше суток, запускаем сами
+          last=$(gh api "repos/$REPO/actions/workflows/profile.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].created_at' || echo "")
+          if [ -z "$last" ] || [ $(( $(date +%s) - $(date -d "$last" +%s) )) -gt 90000 ]; then
+            gh api -X POST "repos/$REPO/actions/workflows/profile.yml/dispatches" -f ref=main || true
+          fi
+          start=$(date +%s)
+          for i in $(seq 0 10); do
+            target=$(( start + i * 1800 ))
+            now=$(date +%s); [ $now -lt $target ] && sleep $(( target - now ))
+            echo "== Сбор $((i+1)) в $(date -u +%H:%M) UTC"
+            if timeout 600 python3 scripts/fetch.py /tmp/data.json; then publish || echo "публикация не удалась"; else echo "сбор не удался, повтор через 30 минут"; fi
+          done
+      - name: Запустить следующий цикл
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/data.yml/dispatches" -f ref=main
