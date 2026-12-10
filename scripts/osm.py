@@ -102,7 +102,8 @@ def thin(r, tol=0.0008):
 import math
 out["districts"] = []
 try:
-    rels = overpass(f'[out:json][timeout:120];rel["boundary"="administrative"]["name"~"район"]({BBOX});out geom;')["elements"]
+    rels = overpass('[out:json][timeout:180];rel["boundary"="administrative"]["name"~"^(Ленинский|Октябрьский|Первомайский|Свердловский) район$"]'
+                   f'({BBOX});out geom;')["elements"]
     for rel in rels:
         t = rel.get("tags", {})
         name = t.get("name:ru") or t.get("name") or ""
