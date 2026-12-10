@@ -139,6 +139,13 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const cors = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=60' };
+    if (url.pathname === '/tick') { // ручной запуск сбора, не чаще раза в 4 минуты
+      const st = await env.KV.get('state', 'json');
+      const age = st?.data ? Date.now() - Date.parse(st.data.t) : Infinity;
+      if (age < 4 * 6e4) return new Response('Данные свежие, сбор не нужен', { headers: cors });
+      await tick(env);
+      return new Response('Сбор выполнен', { headers: cors });
+    }
     if (url.pathname === '/data.json') {
       const cache = caches.default, key = new Request(url.origin + '/data.json');
       let r = await cache.match(key);

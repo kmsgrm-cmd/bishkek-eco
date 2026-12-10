@@ -11,3 +11,6 @@ crons = ["*/5 * * * *"]
 [[kv_namespaces]]
 binding = "KV"
 id = "KV_ID"
+
+[observability]
+enabled = true
