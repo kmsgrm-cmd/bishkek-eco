@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["scripts/fetch.py", ".github/workflows/data.yml"]
+    paths: ["scripts/fetch.py"]
 permissions:
   contents: write
   actions: write
@@ -38,10 +38,12 @@ jobs:
             cd "$GITHUB_WORKSPACE"
           }
           # суточный профиль: если по расписанию он не запускался больше суток, запускаем сами
-          last=$(gh api "repos/$REPO/actions/workflows/profile.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].created_at' || echo "")
-          if [ -z "$last" ] || [ $(( $(date +%s) - $(date -d "$last" +%s) )) -gt 90000 ]; then
-            gh api -X POST "repos/$REPO/actions/workflows/profile.yml/dispatches" -f ref=main || true
-          fi
+          for w in profile.yml model.yml; do
+            last=$(gh api "repos/$REPO/actions/workflows/$w/runs?status=success&per_page=1" --jq '.workflow_runs[0].created_at' || echo "")
+            if [ -z "$last" ] || [ "$last" = "null" ] || [ $(( $(date +%s) - $(date -d "$last" +%s) )) -gt 90000 ]; then
+              gh api -X POST "repos/$REPO/actions/workflows/$w/dispatches" -f ref=main || true
+            fi
+          done
           start=$(date +%s)
           for i in $(seq 0 10); do
             target=$(( start + i * 1800 ))

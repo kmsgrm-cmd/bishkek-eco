@@ -1,0 +1,297 @@
+"""Модель «погода → смог» для прогноза на три дня.
+
+Раз в сутки:
+1. Дополняет history.json: среднесуточный PM2.5 по дворовым датчикам (архив sensor.community, без часов
+   с влажностью выше 85% и без аномальных датчиков), погода (слой перемешивания, ветер, температура у земли
+   и на уровне 850 гПа, осадки) и модель CAMS за тот же день.
+2. Подбирает коэффициенты: log(PM2.5) = a + b·log(слой) + c·ветер + d·инверсия + e·осадки + f·температура + g·log(CAMS).
+   Гребневая регрессия на стандартизованных признаках, чтобы при небольшом числе дней модель не «заучивала» шум.
+3. Честно проверяет её: каждый день прогнозируется моделью, обученной только на предыдущих днях, и сравнивается
+   с нынешним способом (CAMS × поправка по вчерашнему дню). Результат пишется в model.json; страница включает
+   новую модель, только если она точнее.
+4. Ведёт журнал forecast_log.json: прогнозы обоих способов на 1–3 дня вперёд и фактические значения,
+   чтобы через пару недель было видно реальную точность.
+"""
+import json, math, os, statistics, sys, urllib.request, urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone, timedelta, date
+
+LAT, LON = 42.87, 74.59
+TZ = timezone(timedelta(hours=6))
+HIST, MODEL, LOG = "history.json", "model.json", "forecast_log.json"
+# отопительные сезоны: модель учится только на них, летом смог устроен иначе
+SEASONS = [(date(2024, 10, 15), date(2025, 3, 31)), (date(2025, 10, 15), date(2026, 3, 31)), (date(2026, 10, 15), date(2027, 3, 31))]
+FEATS = ["lblh", "wind", "inv", "rain", "t2m", "lcams"]
+LAMBDA = 2.0
+
+
+def get(url, timeout=60, raw=False):
+    req = urllib.request.Request(url, headers={"User-Agent": "bishkek-eco/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        b = r.read().decode("utf-8", "replace")
+    return b if raw else json.loads(b)
+
+
+def safe(fn, *a):
+    try:
+        return fn(*a)
+    except Exception as e:
+        return None
+
+
+def load(p, d):
+    try:
+        return json.load(open(p, encoding="utf-8"))
+    except Exception:
+        return d
+
+
+def in_season(d):
+    return any(a <= d <= b for a, b in SEASONS)
+
+
+# ---------- измерения ----------
+def sensor_list():
+    """Датчики PM в радиусе 12 км и парные датчики влажности (тот же адрес)."""
+    sens = get("https://data.sensor.community/airrohr/v1/filter/area=42.87,74.59,12", timeout=120)
+    pm, hum = {}, {}
+    for s in sens:
+        st = s["sensor"]["sensor_type"]["name"]
+        key = (s["location"]["latitude"], s["location"]["longitude"])
+        if st in ("SDS011", "SPS30", "PMS5003", "PMS7003"):
+            pm[s["sensor"]["id"]] = (st.lower(), key)
+        elif st in ("DHT22", "BME280", "SHT31"):
+            hum[key] = (s["sensor"]["id"], st.lower())
+    return pm, hum
+
+
+def read_csv(day, typ, sid):
+    t = get(f"https://archive.sensor.community/{day}/{day}_{typ}_sensor_{sid}.csv", timeout=40, raw=True).splitlines()
+    head = t[0].split(";")
+    return [dict(zip(head, l.split(";"))) for l in t[1:]]
+
+
+def hourly(rows, field):
+    out = {}
+    for r in rows or []:
+        try:
+            v = float(r[field])
+            ts = datetime.fromisoformat(r["timestamp"]).replace(tzinfo=timezone.utc).astimezone(TZ)
+        except Exception:
+            continue
+        out.setdefault((ts.date().isoformat(), ts.hour), []).append(v)
+    return {k: statistics.mean(v) for k, v in out.items()}
+
+
+def measured(days):
+    """Среднесуточный PM2.5 по городу за каждый день по местному времени (UTC+6).
+    Местные сутки захватывают два файла архива (UTC), поэтому читаем и соседний день."""
+    pm, hum = sensor_list()
+    need = sorted({d for day in days for d in (day, (date.fromisoformat(day) - timedelta(days=1)).isoformat())})
+    jobs = {}
+    with ThreadPoolExecutor(16) as ex:
+        for sid, (typ, key) in pm.items():
+            for d in need:
+                jobs[("p", sid, d)] = ex.submit(safe, read_csv, d, typ, sid)
+                if key in hum:
+                    jobs[("h", sid, d)] = ex.submit(safe, read_csv, d, hum[key][1], hum[key][0])
+    per_day = {d: {} for d in days}
+    for sid in pm:
+        P, H = {}, {}
+        for d in need:
+            P.update(hourly(jobs[("p", sid, d)].result(), "P2"))
+            if ("h", sid, d) in jobs:
+                H.update(hourly(jobs[("h", sid, d)].result(), "humidity"))
+        for d in days:
+            vals = [v for (dd, h), v in P.items() if dd == d and not (H.get((dd, h), 0) > 85) and 0 <= v < 1000]
+            if len(vals) >= 16:  # не меньше двух третей суток
+                per_day[d][sid] = statistics.mean(vals)
+    out = {}
+    for d, s in per_day.items():
+        v = list(s.values())
+        # аномальные датчики: втрое выше медианы остальных
+        ok = [x for i, x in enumerate(v) if len(v) < 3 or x <= 3 * statistics.median(v[:i] + v[i + 1:])]
+        if len(ok) >= 2:
+            out[d] = {"pm": round(statistics.median(ok), 1), "n": len(ok)}
+    print(f"датчиков: {len(pm)}, дней с измерениями: {len(out)} из {len(days)}", file=sys.stderr)
+    return out
+
+
+# ---------- погода и CAMS ----------
+HOURLY = "boundary_layer_height,wind_speed_10m,temperature_2m,temperature_850hPa,precipitation"
+
+
+def daily_feats(h, cams):
+    """Суточные признаки по местному времени. Инверсия — средняя за ночь (18–09 ч) разница температуры
+    на 850 гПа (около 1,5 км) и у земли: чем она больше, тем сильнее тёплый слой запирает холодный воздух."""
+    by = {}
+    for i, t in enumerate(h["time"]):
+        by.setdefault(t[:10], []).append(i)
+    cm = {}
+    for t, v in zip(cams["time"], cams["pm2_5"]):
+        if v is not None:
+            cm.setdefault(t[:10], []).append(v)
+    out = {}
+    for d, idx in by.items():
+        g = lambda k: [h[k][i] for i in idx if h[k][i] is not None]
+        blh, wind, t2, t85, pr = g("boundary_layer_height"), g("wind_speed_10m"), g("temperature_2m"), g("temperature_850hPa"), g("precipitation")
+        night = [h["temperature_850hPa"][i] - h["temperature_2m"][i] for i in idx
+                 if (int(h["time"][i][11:13]) >= 18 or int(h["time"][i][11:13]) < 9)
+                 and h["temperature_850hPa"][i] is not None and h["temperature_2m"][i] is not None]
+        if len(blh) < 20 or len(wind) < 20 or len(night) < 10 or len(cm.get(d, [])) < 20:
+            continue
+        out[d] = {"lblh": math.log(max(20, statistics.mean(blh))), "wind": statistics.mean(wind), "inv": statistics.mean(night),
+                  "rain": math.log1p(sum(pr)), "t2m": statistics.mean(t2), "lcams": math.log(max(1, statistics.mean(cm[d]))),
+                  "cams": round(statistics.mean(cm[d]), 1)}
+    return out
+
+
+def met_history(start, end):
+    q = dict(latitude=LAT, longitude=LON, timezone="Asia/Bishkek", start_date=start, end_date=end)
+    h = get("https://historical-forecast-api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({**q, "hourly": HOURLY}))["hourly"]
+    c = get("https://air-quality-api.open-meteo.com/v1/air-quality?" + urllib.parse.urlencode({**q, "hourly": "pm2_5"}))["hourly"]
+    return daily_feats(h, c)
+
+
+def met_forecast():
+    q = dict(latitude=LAT, longitude=LON, timezone="Asia/Bishkek", forecast_days=4)
+    h = get("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({**q, "hourly": HOURLY}))["hourly"]
+    c = get("https://air-quality-api.open-meteo.com/v1/air-quality?" + urllib.parse.urlencode({**q, "hourly": "pm2_5"}))["hourly"]
+    return daily_feats(h, c)
+
+
+# ---------- регрессия ----------
+def solve(A, b):
+    n = len(b)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(n):
+            if r != c:
+                f = M[r][c] / M[c][c]
+                M[r] = [x - f * y for x, y in zip(M[r], M[c])]
+    return [M[i][n] / M[i][i] for i in range(n)]
+
+
+def fit(rows):
+    X = [[r[f] for f in FEATS] for r in rows]
+    y = [math.log(r["pm"]) for r in rows]
+    mu = [statistics.mean(c) for c in zip(*X)]
+    sd = [statistics.pstdev(c) or 1 for c in zip(*X)]
+    Z = [[(x - m) / s for x, m, s in zip(row, mu, sd)] for row in X]
+    ym = statistics.mean(y)
+    k = len(FEATS)
+    A = [[sum(z[i] * z[j] for z in Z) + (LAMBDA if i == j else 0) for j in range(k)] for i in range(k)]
+    b = [sum(z[i] * (yy - ym) for z, yy in zip(Z, y)) for i in range(k)]
+    w = solve(A, b)
+    res = [yy - ym - sum(wi * zi for wi, zi in zip(w, z)) for z, yy in zip(Z, y)]
+    sigma = statistics.pstdev(res) if len(res) > 1 else 0
+    return {"feats": FEATS, "mu": mu, "sd": sd, "w": w, "b0": ym, "sigma": sigma}
+
+
+def predict(m, f):
+    z = [(f[k] - mu) / sd for k, mu, sd in zip(m["feats"], m["mu"], m["sd"])]
+    # поправка на смещение при обратном переходе от логарифма: прогноз медианы, а не среднего
+    return math.exp(m["b0"] + sum(w * zi for w, zi in zip(m["w"], z)))
+
+
+def aqi(pm):
+    bp = [(0, 9, 0, 50), (9.1, 35.4, 51, 100), (35.5, 55.4, 101, 150), (55.5, 125.4, 151, 200), (125.5, 225.4, 201, 300), (225.5, 325.4, 301, 500)]
+    pm = math.floor(pm * 10) / 10
+    for lo, hi, a, b in bp:
+        if pm <= hi:
+            return round(a + (b - a) * (pm - lo) / (hi - lo))
+    return 500
+
+
+def cat(a):
+    return 0 if a <= 50 else 1 if a <= 100 else 2 if a <= 150 else 3 if a <= 200 else 4 if a <= 300 else 5
+
+
+# ---------- основной ход ----------
+def main():
+    today = datetime.now(TZ).date()
+    hist = load(HIST, {})
+    want = [d.isoformat() for a, b in SEASONS for d in (a + timedelta(days=i) for i in range((min(b, today - timedelta(days=1)) - a).days + 1))]
+    # недавние дни пересчитываем: архив за них мог дополниться
+    recent = {(today - timedelta(days=i)).isoformat() for i in range(1, 4)}
+    todo = [d for d in want if d not in hist or d in recent]
+    if todo:
+        print(f"догружаем дней: {len(todo)}", file=sys.stderr)
+        meas = measured(todo)
+        met = {}
+        for a, b in SEASONS:
+            s, e = max(a.isoformat(), min(todo)), min(b.isoformat(), max(todo))
+            if s <= e:
+                met.update(safe(met_history, s, e) or {})
+        for d in todo:
+            if d in meas and d in met:
+                hist[d] = {**meas[d], **{k: round(v, 4) for k, v in met[d].items()}}
+            elif d not in hist:
+                hist[d] = None  # чтобы не качать заново пустые дни; пересчитаются, если попадут в «недавние»
+    json.dump(hist, open(HIST, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+
+    days = sorted(d for d, r in hist.items() if r)
+    rows = [dict(hist[d], d=d) for d in days]
+    print(f"дней с полными данными: {len(rows)}", file=sys.stderr)
+
+    # проверка «вперёд по времени»: каждый день прогнозируется моделью, обученной только на прошлом
+    err_m, err_b, hit_m, hit_b, n = [], [], 0, 0, 0
+    for i, r in enumerate(rows):
+        past = [x for x in rows[:i] if x["d"] < r["d"]]
+        prev = next((x for x in reversed(past) if (date.fromisoformat(r["d"]) - date.fromisoformat(x["d"])).days == 1), None)
+        if len(past) < 30 or not prev:
+            continue
+        m = fit(past)
+        pm_m = predict(m, r)
+        k = min(6, max(1, prev["pm"] / prev["cams"]))
+        pm_b = r["cams"] * k
+        a, am, ab = aqi(r["pm"]), aqi(pm_m), aqi(pm_b)
+        err_m.append(abs(am - a)); err_b.append(abs(ab - a))
+        hit_m += cat(am) == cat(a); hit_b += cat(ab) == cat(a); n += 1
+    model = fit(rows) if len(rows) >= 20 else None
+    out = {"date": today.isoformat(), "days": len(rows), "period": [days[0], days[-1]] if days else None, "model": model}
+    if n:
+        out["check"] = {"n": n, "mae_model": round(statistics.mean(err_m), 1), "mae_base": round(statistics.mean(err_b), 1),
+                        "hit_model": round(hit_m / n, 3), "hit_base": round(hit_b / n, 3)}
+        out["use"] = out["check"]["mae_model"] < out["check"]["mae_base"]
+    else:
+        out["use"] = False
+    if model:
+        # чувствительность в понятных единицах: во сколько раз меняется PM2.5
+        sd = dict(zip(model["feats"], model["sd"])); w = dict(zip(model["feats"], model["w"]))
+        out["effects"] = {"inv_plus5C": round(math.exp(w["inv"] / sd["inv"] * 5), 2),
+                          "wind_plus1ms": round(math.exp(w["wind"] / sd["wind"] * 1), 2),
+                          "blh_half": round(math.exp(-w["lblh"] / sd["lblh"] * math.log(2)), 2)}
+    print(json.dumps({k: v for k, v in out.items() if k != "model"}, ensure_ascii=False), file=sys.stderr)
+    if model:
+        print("веса:", {f: round(x, 3) for f, x in zip(FEATS, model["w"])}, "sigma", round(model["sigma"], 3), file=sys.stderr)
+    json.dump(out, open(MODEL, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+
+    # журнал «прогноз против факта»
+    log = load(LOG, {"entries": []})
+    fc = safe(met_forecast) or {}
+    last = rows[-1] if rows else None
+    k = min(6, max(1, last["pm"] / last["cams"])) if last else None
+    for h in (1, 2, 3):
+        d = (today + timedelta(days=h - 1)).isoformat()
+        if d in fc and model and k:
+            log["entries"] = [e for e in log["entries"] if not (e["made"] == today.isoformat() and e["for"] == d)]
+            log["entries"].append({"made": today.isoformat(), "for": d, "lead": h,
+                                   "model": round(predict(model, fc[d]), 1), "base": round(fc[d]["cams"] * k, 1), "cams": fc[d]["cams"]})
+    for e in log["entries"]:
+        r = hist.get(e["for"])
+        if r:
+            e["fact"] = r["pm"]
+    log["entries"] = sorted(log["entries"], key=lambda e: (e["for"], e["lead"]))[-400:]
+    done = [e for e in log["entries"] if "fact" in e]
+    if done:
+        mae = lambda key: round(statistics.mean(abs(aqi(e[key]) - aqi(e["fact"])) for e in done), 1)
+        log["summary"] = {"n": len(done), "mae_model": mae("model"), "mae_base": mae("base"), "mae_cams": mae("cams")}
+    json.dump(log, open(LOG, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print("журнал:", log.get("summary"), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
