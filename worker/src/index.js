@@ -102,6 +102,112 @@ async function waqiCity(env, c) {
   return { aqi: vals.length ? Math.round(median(vals)) : null, n: vals.length, station: names.slice(0, 3).join('; '), t: Date.now() };
 }
 
+// ---------- почасовой прогноз смога ----------
+// Прогноз на 24 часа: почасовой PM2.5 модели CAMS × поправка × типичный суточный ход.
+// Поправка k — во сколько раз измерения за последние сутки выше модели (те же источники, что и главная цифра
+// на странице: IQAir и медиана исправных дворовых датчиков), в пределах 1–6. Суточный ход — отношение измерений
+// к модели по часам суток за две недели (profile.json), сглаженное по соседним часам. Без измерений прогноза нет:
+// поправка по одному часу слишком шумная. Каждый час прогноз записывается в журнал и потом сравнивается с фактом;
+// по этим сравнениям считается диапазон, в который факт попадает в 80% случаев.
+const SITE = 'https://bishkek-eco.asia';
+const aqiPM = c => { if (c == null || isNaN(c)) return null; c = Math.floor(c * 10) / 10; for (const [a, b, i, j] of BP) if (c <= b) return Math.round((j - i) / (b - a) * (c - a) + i); return 500; };
+const cat = a => a <= 50 ? 0 : a <= 100 ? 1 : a <= 150 ? 2 : a <= 200 ? 3 : a <= 300 ? 4 : 5;
+const HOUR = 36e5, LEADS = [1, 3, 6, 12, 24];
+const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+
+async function fcInputs(st, now) {
+  const fi = st.fcin ||= {};
+  const omq = 'latitude=42.87&longitude=74.59&timezone=GMT&past_days=1';
+  const [c, h] = await Promise.all([
+    safe('cams hourly', () => getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?${omq}&forecast_days=3&hourly=pm2_5`)),
+    safe('city humidity', () => getJSON(`https://api.open-meteo.com/v1/forecast?${omq}&forecast_days=1&hourly=relative_humidity_2m`))]);
+  const byT = (o, k) => Object.fromEntries(o.hourly.time.map((t, i) => [Date.parse(t + ':00Z'), o.hourly[k][i]]).filter(x => x[1] != null));
+  if (c) fi.cams = { t: now, v: byT(c, 'pm2_5') };
+  // суточные средние датчиков из запасного канала (GitHub): у сборщика их ещё нет у датчиков с перерывами в связи
+  const gh = await safe('github data', () => getJSON('https://raw.githubusercontent.com/kmsgrm-cmd/bishkek-eco/data/data.json'));
+  if (gh?.t && now - Date.parse(gh.t) < 2 * HOUR) fi.gh24 = { t: now, s: Object.fromEntries((gh.sensors || []).filter(x => x.pm25_24h != null).map(x => [x.id, [x.pm25_24h, x.hum_24h ?? null]])) };
+  if (h) fi.rh = { t: now, v: byT(h, 'relative_humidity_2m') };
+  if (!fi.site || now - fi.site.t > 6 * HOUR) { // список неисправных датчиков и суточный ход обновляются раз в сутки
+    const [m, p] = await Promise.all([safe('model.json', () => getJSON(SITE + '/model.json')), safe('profile.json', () => getJSON(SITE + '/profile.json'))]);
+    fi.site = { t: now, bad: m?.bad_sensors ?? fi.site?.bad ?? {}, prof: p ?? fi.site?.prof ?? null };
+  }
+}
+
+// во сколько раз измерения в этот час суток обычно отличаются от модели, относительно среднего за сутки
+function shape(prof) {
+  const r = [...Array(24)].map((_, h) => prof?.measured?.[h] != null && prof?.model?.[h] > 0 ? prof.measured[h] / prof.model[h] : null);
+  const sm = r.map((_, h) => { const w = [-1, 0, 1].map(d => r[(h + d + 24) % 24]).filter(x => x != null); return w.length ? mean(w) : null; });
+  const ok = sm.filter(x => x != null); if (ok.length < 18) return Array(24).fill(1);
+  const m = mean(ok); return sm.map(x => x == null ? 1 : Math.min(2, Math.max(0.5, x / m)));
+}
+
+// фактическое значение за час [t, t+1ч): как главная цифра — медиана IQAir и медианы исправных датчиков
+function actual(st, t) {
+  const fi = st.fcin || {}, bad = fi.site?.bad || {}, rh = fi.rh?.v?.[t], vals = [];
+  for (const [id, b] of Object.entries(st.buf || {})) {
+    if (bad[id] != null) continue;
+    const x = b.s.filter(z => z[0] >= t && z[0] < t + HOUR); if (x.length < 3) continue;
+    const hm = mean(x.map(z => z[3]).filter(z => z != null)), hum = hm ?? rh;
+    if (hum != null && hum > 85) continue;
+    vals.push(mean(x.map(z => z[1]).filter(z => z != null)));
+  }
+  const src = [];
+  if (vals.length) src.push(median(vals));
+  const iq = (st.iqh || []).find(z => z[0] === t); if (iq) src.push(pmAqi(iq[1]));
+  return src.length ? r1(median(src)) : null;
+}
+
+function forecast(st, sens, now) {
+  const fi = st.fcin || {}, H = Math.floor(now / HOUR) * HOUR;
+  const cams = fi.cams && now - fi.cams.t < 3 * HOUR ? fi.cams.v : null; if (!cams) return null;
+  const bad = fi.site?.bad || {}, rh = fi.rh?.v || {};
+  const rhs = [...Array(24)].map((_, i) => rh[H - i * HOUR]).filter(x => x != null), rh24 = rhs.length >= 18 ? mean(rhs) : null;
+  // суточные средние: свои, а где их нет — из запасного канала (как и на странице)
+  const g = fi.gh24 && now - fi.gh24.t < 2 * HOUR ? fi.gh24.s : {}, all = {};
+  for (const [id, v] of Object.entries(g)) all[id] = { p: v[0], h: v[1] };
+  for (const s of sens || []) if (s.pm25_24h != null) all[s.id] = { p: s.pm25_24h, h: s.hum_24h };
+  const s24 = Object.entries(all).filter(([id, v]) => bad[String(id)] == null && !((v.h ?? rh24 ?? 0) > 85)).map(([, v]) => v.p);
+  const sens24 = s24.length >= 2 ? median(s24) : null, iq = iqair24(st, now), iq24 = iq ? iq.pm : null;
+  const meas = median([sens24, iq24].filter(x => x != null));
+  const c24 = [...Array(24)].map((_, i) => cams[H - i * HOUR]).filter(x => x != null), cams24 = c24.length >= 18 ? mean(c24) : null;
+  if (meas == null || !(cams24 > 0)) return null;
+  const k = Math.min(6, Math.max(1, meas / cams24)), f = shape(fi.site?.prof);
+  // диапазон: по журналу, когда в нём не меньше двух суток сравнений, иначе в полтора раза в обе стороны
+  const ev = (st.fclogEval || []).map(e => e.a / e.pm).filter(x => x > 0);
+  const lo = ev.length >= 48 ? Math.min(0.9, q(ev, 0.1)) : 1 / 1.5, hi = ev.length >= 48 ? Math.max(1.1, q(ev, 0.9)) : 1.5;
+  const hours = [];
+  for (let i = 1; i <= 24; i++) {
+    const t = H + i * HOUR, c = cams[t]; if (c == null) continue;
+    const lh = (new Date(t).getUTCHours() + 6) % 24, pm = c * k * f[lh];
+    hours.push({ t: new Date(t).toISOString().slice(0, 13) + ':00Z', pm: r1(pm), lo: r1(pm * lo), hi: r1(pm * hi) });
+  }
+  return { made: new Date(H).toISOString().slice(0, 13) + ':00Z', k: r1(k), basis: { iq24, sens24: r1(sens24), nsens: s24.length, cams24: r1(cams24) },
+    range: { lo: Math.round(lo * 100) / 100, hi: Math.round(hi * 100) / 100, from_log: ev.length >= 48 }, hours };
+}
+
+// журнал: раз в час записываем прогноз на 1, 3, 6, 12 и 24 часа вперёд и факт за прошедший час
+function logForecast(st, log, fc, now) {
+  const H = Math.floor(now / HOUR) * HOUR;
+  log.e ||= []; log.act ||= {};
+  if (log.made !== H && fc) {
+    log.made = H;
+    for (const l of LEADS) { const h = fc.hours.find(x => Date.parse(x.t) === H + l * HOUR); if (h) log.e.push({ t: H + l * HOUR, l, pm: h.pm, lo: h.lo, hi: h.hi }); }
+  }
+  for (let i = 1; i <= 2; i++) { const t = H - i * HOUR; if (log.act[t] == null) { const a = actual(st, t); if (a != null) log.act[t] = a; } }
+  const old = now - 31 * 24 * HOUR;
+  log.e = log.e.filter(e => e.t > old); for (const t in log.act) if (+t < old) delete log.act[t];
+  const done = log.e.filter(e => log.act[e.t] != null).map(e => ({ ...e, a: log.act[e.t] }));
+  st.fclogEval = done.slice(-24 * 14 * LEADS.length).map(e => ({ pm: e.pm, a: e.a }));
+  const acc = {};
+  for (const l of LEADS) {
+    const d = done.filter(e => e.l === l); if (!d.length) continue;
+    acc[l] = { n: d.length, mae: Math.round(mean(d.map(e => Math.abs(aqiPM(e.pm) - aqiPM(e.a))))),
+      hit: Math.round(100 * d.filter(e => cat(aqiPM(e.pm)) === cat(aqiPM(e.a))).length / d.length),
+      cover: Math.round(100 * d.filter(e => e.a >= e.lo && e.a <= e.hi).length / d.length) };
+  }
+  return { acc, done };
+}
+
 // ---------- раз в сутки ----------
 async function winters() {
   const today = new Date(), y0 = today.getUTCMonth() >= 8 ? today.getUTCFullYear() : today.getUTCFullYear() - 1, res = [];
@@ -137,6 +243,7 @@ async function tick(env) {
       st.iqh.push([t, iq.aqi]);
     }
   }
+  if (full || !st.fcin?.cams) await safe('forecast inputs', () => fcInputs(st, now));
   if (env.WAQI_TOKEN) { // два города за раз, по кругу
     const names = Object.keys(CITIES), i = Math.floor(now / 3e5) % 5;
     st.cities ||= {};
@@ -149,9 +256,14 @@ async function tick(env) {
   // устаревшие города (старше 3 часов) не показываем
   const cities = Object.fromEntries(Object.entries(st.cities || {}).map(([k, v]) => [k, now - v.t < 3 * 36e5 ? v : { aqi: null, n: 0, station: '' }]));
   const sens = sensorAverages(st, now);
+  const fc = (await safe('forecast', () => forecast(st, sens, now))) ?? null;
+  const log = (await env.KV.get('fclog', 'json')) || {}, made = log.made, nact = Object.keys(log.act || {}).length;
+  const ev = (await safe('forecast log', () => logForecast(st, log, fc, now))) || { acc: {} };
+  if (log.made !== made || Object.keys(log.act || {}).length !== nact) await env.KV.put('fclog', JSON.stringify(log));
+  if (fc) fc.acc = ev.acc;
   st.data = { t: new Date(now).toISOString().slice(0, 19) + '+00:00', src: 'cloudflare', sensors: sens.length ? sens : null,
     iqair: st.slow?.iqair ?? null, iqair_24h: iqair24(st, now), waqi: st.slow?.waqi ?? null, waqi_cities: Object.keys(cities).length ? cities : null,
-    openaq: [], safecast: st.daily?.safecast ?? null, winters: st.daily?.winters ?? null, errors: [...errors] };
+    fc_hourly: fc, openaq: [], safecast: st.daily?.safecast ?? null, winters: st.daily?.winters ?? null, errors: [...errors] };
   await env.KV.put('state', JSON.stringify(st));
 }
 
@@ -166,6 +278,11 @@ export default {
       if (age < 4 * 6e4) return new Response('Данные свежие, сбор не нужен', { headers: cors });
       await tick(env);
       return new Response('Сбор выполнен', { headers: cors });
+    }
+    if (url.pathname === '/forecast_log.json') { // журнал почасового прогноза: прогноз против факта
+      const log = (await env.KV.get('fclog', 'json')) || {};
+      const rows = (log.e || []).map(e => ({ t: new Date(e.t).toISOString().slice(0, 13) + ':00Z', lead: e.l, pm: e.pm, lo: e.lo, hi: e.hi, fact: log.act?.[e.t] ?? null }));
+      return new Response(JSON.stringify({ rows }), { headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
     }
     if (url.pathname === '/data.json') {
       const cache = caches.default, key = new Request(url.origin + '/data.json');
