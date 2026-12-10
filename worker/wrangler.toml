@@ -1,0 +1,12 @@
+name = "bishkek-eco"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+# id подставляется автоматически при установке из GitHub (см. .github/workflows/worker.yml)
+[[kv_namespaces]]
+binding = "KV"
+id = "KV_ID"
