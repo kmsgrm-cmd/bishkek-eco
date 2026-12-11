@@ -5,7 +5,8 @@ workers_dev = true
 account_id = "fca43d63a5b01ab88ab323e8dc49451a"
 
 [triggers]
-crons = ["*/5 * * * *"]
+# раз в 10 минут: около 150 записей в KV в сутки при лимите бесплатного тарифа 1000 на весь аккаунт
+crons = ["*/10 * * * *"]
 
 # id подставляется автоматически при установке из GitHub (см. .github/workflows/worker.yml)
 [[kv_namespaces]]
