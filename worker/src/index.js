@@ -1,7 +1,8 @@
 // Сборщик данных портала «Экология Бишкека» на Cloudflare Workers.
-// Каждые 5 минут: снимает показания дворовых датчиков и копит их сутки, чтобы считать средние за час и за сутки.
+// Каждые 10 минут: снимает показания дворовых датчиков и копит их сутки, чтобы считать средние за час и за сутки.
 // Каждые 30 минут: IQAir и WAQI. Сравнение городов обновляется по два города за запуск (лимит подзапросов).
-// Раз в сутки: история зим (CAMS) и Safecast. Всё хранится одним ключом в KV, отдаётся по адресу /data.json.
+// Раз в сутки: история зим (CAMS) и Safecast. Всё, включая журнал прогноза, хранится одним ключом в KV
+// (одна запись за запуск, около 150 в сутки), отдаётся по адресу /data.json.
 // Ключи API — секреты Worker (IQAIR_KEY, WAQI_TOKEN), в коде их нет.
 
 const LAT = 42.87, LON = 74.59;
@@ -33,8 +34,10 @@ async function sampleSensors(st, now) {
     const v = Object.fromEntries(s.sensordatavalues.map(x => [x.value_type, parseFloat(x.value)]));
     if (HUM_TYPES.includes(ty) && v.humidity != null) hum[key] = v.humidity;
   }
-  for (const s of list) {
-    if (!PM_TYPES.includes(s.sensor.sensor_type.name)) continue;
+  // Замеры берутся по порядку времени: если в ответе за последние минуты у датчика несколько замеров, записываются все новые
+  // (при сборе раз в 10 минут иначе терялась бы часть замеров)
+  const pmList = list.filter(s => PM_TYPES.includes(s.sensor.sensor_type.name)).sort((a, b) => a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0);
+  for (const s of pmList) {
     const v = Object.fromEntries(s.sensordatavalues.map(x => [x.value_type, parseFloat(x.value)]));
     if (!(v.P2 >= 0 && v.P2 < 1000)) continue;
     const t = Date.parse(s.timestamp.replace(' ', 'T') + 'Z'), id = s.sensor.id;
@@ -254,7 +257,7 @@ async function tick(env) {
   }
   if (full || !st.fcin?.cams) await safe('forecast inputs', () => fcInputs(st, now));
   if (env.WAQI_TOKEN) { // два города за раз, по кругу
-    const names = Object.keys(CITIES), i = Math.floor(now / 3e5) % 5;
+    const names = Object.keys(CITIES), i = Math.floor(now / 6e5) % 5; // номер 10-минутного запуска
     st.cities ||= {};
     for (const c of names.slice(i * 2, i * 2 + 2)) { const v = await safe('waqi ' + c, () => waqiCity(env, c)); if (v) st.cities[c] = v; }
   }
@@ -266,9 +269,10 @@ async function tick(env) {
   const cities = Object.fromEntries(Object.entries(st.cities || {}).map(([k, v]) => [k, now - v.t < 3 * 36e5 ? v : { aqi: null, n: 0, station: '' }]));
   const sens = sensorAverages(st, now);
   const fc = (await safe('forecast', () => forecast(st, sens, now))) ?? null;
-  const log = (await env.KV.get('fclog', 'json')) || {}, made = log.made, nact = Object.keys(log.act || {}).length;
-  const ev = (await safe('forecast log', () => logForecast(st, log, fc, now))) || { acc: {} };
-  if (log.made !== made || Object.keys(log.act || {}).length !== nact) await env.KV.put('fclog', JSON.stringify(log));
+  // Журнал прогноза хранится внутри state: одна запись в KV за запуск вместо двух (на бесплатном тарифе 1000 записей в сутки).
+  // Старый отдельный ключ fclog читается один раз, чтобы перенести накопленный журнал.
+  if (!st.fclog) st.fclog = (await env.KV.get('fclog', 'json')) || {};
+  const ev = (await safe('forecast log', () => logForecast(st, st.fclog, fc, now))) || { acc: {} };
   if (fc) fc.acc = ev.acc;
   st.data = { t: new Date(now).toISOString().slice(0, 19) + '+00:00', src: 'cloudflare', sensors: sens.length ? sens : null,
     iqair: st.slow?.iqair ?? null, iqair_24h: iqair24(st, now), waqi: st.slow?.waqi ?? null, waqi_cities: Object.keys(cities).length ? cities : null,
@@ -291,7 +295,8 @@ export default {
       return new Response('Сбор выполнен', { headers: cors });
     }
     if (url.pathname === '/forecast_log.json') { // журнал почасового прогноза: прогноз против факта
-      const log = (await env.KV.get('fclog', 'json')) || {};
+      const st = (await env.KV.get('state', 'json')) || {};
+      const log = st.fclog || (await env.KV.get('fclog', 'json')) || {};
       const rows = (log.e || []).map(e => ({ t: new Date(e.t).toISOString().slice(0, 13) + ':00Z', lead: e.l, pm: e.pm, lo: e.lo, hi: e.hi, fact: log.act?.[e.t] ?? null }));
       return new Response(JSON.stringify({ rows }), { headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
     }
