@@ -297,22 +297,26 @@ function kgCompare(st, now) {
 function kgCoef(st, now) {
   const r = (st.kgcmp || []).filter(x => now - x[0] < 7 * 24 * HOUR && x[3] != null && x[3] >= 5 && x[1] >= 5 && (x[4] == null || x[4] <= 85));
   if (r.length < 3) return { k: null, n: r.length, why: 'мало часов для сверки' };
+  // Сверка по нескольким дневным часам ничего не говорит о том, как посты ведут себя в смог: 13.12 первые три часа дали
+  // делитель 3,4, а уже к вечеру посты с ним занижали смог почти вдвое. Поэтому посты входят в расчёт, только когда
+  // сверка покрывает хотя бы сутки и и чистые часы, и смог (уровни различаются втрое и больше).
+  const refs = r.map(x => x[3]), lo = Math.min(...refs), hi = Math.max(...refs), span = { lo: r1(lo), hi: r1(hi) };
+  if (r.length < 24) return { k: null, n: r.length, ...span, why: 'мало часов для сверки' };
+  if (hi / lo < 3) return { k: null, n: r.length, ...span, why: 'уровни смога пока почти одинаковые' };
   const k = median(r.map(x => x[1] / x[3]));
   if (!(k >= 0.25 && k <= 4)) return { k: null, n: r.length, raw: Math.round(k * 100) / 100, why: 'посты слишком сильно расходятся с другими приборами' };
+  // ln(посты) = a + b·ln(факт): если посты плохо повторяют изменения смога по другим приборам, им нельзя верить ни с каким
+  // делителем; при b заметно не равном 1 одного делителя мало — пересчёт идёт по этой формуле.
+  const X = r.map(x => Math.log(x[3])), Y = r.map(x => Math.log(x[1])), mx = mean(X), my = mean(Y);
+  const b = X.reduce((s, x, i) => s + (x - mx) * (Y[i] - my), 0) / X.reduce((s, x) => s + (x - mx) ** 2, 0), a = my - b * mx;
+  const res = Y.map((y, i) => y - a - b * X[i]), r2 = 1 - res.reduce((s, e) => s + e * e, 0) / Y.reduce((s, y) => s + (y - my) ** 2, 0);
+  const fit = { a: Math.round(a * 1000) / 1000, b: Math.round(b * 1000) / 1000, r2: Math.round(r2 * 100) / 100, ...span };
+  if (!(r2 >= 0.5 && b >= 0.5 && b <= 2)) return { k: null, n: r.length, fit, why: 'посты плохо повторяют изменения смога' };
   // насколько сами IQAir и дворовые датчики согласны между собой в те же часы: без эталонного прибора это единственная
   // проверка, что шкала, к которой приводятся посты, не выдумана
   const both = r.filter(x => x[5] > 0 && x[6] > 0), agree = both.length >= 3 ? Math.round(median(both.map(x => x[5] / x[6])) * 100) / 100 : null;
-  const out = { k: Math.round(k * 100) / 100, n: r.length, from: new Date(r[0][0]).toISOString().slice(0, 13) + ':00Z', agree };
-  // Если часов хватает и уровни смога были разными (втрое и больше), проверяем, не зависит ли расхождение от уровня:
-  // ln(посты) = a + b·ln(факт). При b заметно не равном 1 одного делителя мало — пересчёт идёт по этой формуле.
-  const refs = r.map(x => x[3]);
-  if (r.length >= 24 && Math.max(...refs) / Math.min(...refs) >= 3) {
-    const X = r.map(x => Math.log(x[3])), Y = r.map(x => Math.log(x[1])), mx = mean(X), my = mean(Y);
-    const b = X.reduce((s, x, i) => s + (x - mx) * (Y[i] - my), 0) / X.reduce((s, x) => s + (x - mx) ** 2, 0), a = my - b * mx;
-    const res = Y.map((y, i) => y - a - b * X[i]), r2 = 1 - res.reduce((s, e) => s + e * e, 0) / Y.reduce((s, y) => s + (y - my) ** 2, 0);
-    out.fit = { a: Math.round(a * 1000) / 1000, b: Math.round(b * 1000) / 1000, r2: Math.round(r2 * 100) / 100, lo: r1(Math.min(...refs)), hi: r1(Math.max(...refs)) };
-    if (b >= 0.5 && b <= 2 && (b < 0.85 || b > 1.15) && r2 >= 0.5) out.mode = 'level';
-  }
+  const out = { k: Math.round(k * 100) / 100, n: r.length, from: new Date(r[0][0]).toISOString().slice(0, 13) + ':00Z', agree, fit };
+  if (b < 0.85 || b > 1.15) out.mode = 'level';
   return out;
 }
 

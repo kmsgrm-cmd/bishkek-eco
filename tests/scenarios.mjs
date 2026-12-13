@@ -27,7 +27,7 @@ export const DATE = '2026-12-15';
  * o.iq — индекс IQAir (по умолчанию как у датчиков; null — IQAir молчит);
  * o.sensors — false: датчиков нет; o.fch — 'ok' | 'none' | 'wait' | 'stale' (почасовой прогноз сборщика);
  * o.ext — false: сборщик не ответил вовсе; o.iq24 — false: суточного IQAir ещё нет; o.weather — 'calm' | 'windy';
- * o.cams — множитель занижения CAMS (по умолчанию 3); o.kg — false: постов Кыргызгидромета нет; o.kgk — во сколько раз посты завышают (null — ещё не сверены); o.kgnow — сбой: посты сейчас расходятся ещё во столько раз; o.kgagree — отношение датчиков к IQAir в журнале сверки; o.kglvl — {a, b}: расхождение постов зависит от уровня; o.stuck — один датчик завис; o.edge — есть датчики у порога; o.rh — влажность в городе, %.
+ * o.cams — множитель занижения CAMS (по умолчанию 3); o.kg — false: постов Кыргызгидромета нет; o.kgk — во сколько раз посты завышают (null — ещё не сверены); o.kgnow — сбой: посты сейчас расходятся ещё во столько раз; o.kgagree — отношение датчиков к IQAir в журнале сверки; o.kglvl — {a, b}: расхождение постов зависит от уровня; o.stuck — один датчик завис; o.edge — есть датчики у порога; o.rh — влажность в городе, %; o.oaq — в OpenAQ есть недорогой датчик AirGradient; o.kgk 'flat' / 'bad' — сверка постов не готова: уровни одинаковые / посты не повторяют смог.
  */
 export function scenario(o) {
   const hour = o.hour, minute = o.minute ?? 37;
@@ -88,14 +88,14 @@ export function scenario(o) {
   // o.kgk — во сколько раз посты завышают (по умолчанию 1); null — посты ещё не сверены (мало часов)
   const kgK = o.kgk === undefined ? 1 : o.kgk;
   const kgm = kgOn ? KG_POSTS.map(([name, la, lo, f], i) => ({ id: 300 + i, name, la, lo, pm25: r1((o.kglvl ? Math.exp(o.kglvl.a + o.kglvl.b * Math.log(pmSens * f)) : pmSens * f * (kgK ?? 3)) * (o.kgnow ?? 1)), ts: new Date(now - 25 * 60e3).toISOString() })) : [];
-  const kgk = kgOn ? (kgK == null ? { k: null, n: 1, why: 'мало часов для сверки' } : { k: kgK, n: 30, from: new Date(now - 2 * DAY).toISOString().slice(0, 13) + ':00Z', agree: o.kgagree ?? 1.05, ...(o.kglvl ? { mode: 'level', fit: { ...o.kglvl, r2: .8, lo: 5, hi: 150 } } : {}) }) : null;
+  const kgk = kgOn ? (kgK == null ? { k: null, n: 5, lo: 7.2, hi: 13.2, why: 'мало часов для сверки' } : kgK === 'flat' ? { k: null, n: 40, lo: 12, hi: 30, why: 'уровни смога пока почти одинаковые' } : kgK === 'bad' ? { k: null, n: 60, fit: { a: 2, b: .3, r2: .2, lo: 5, hi: 120 }, why: 'посты плохо повторяют изменения смога' } : { k: kgK, n: 30, from: new Date(now - 2 * DAY).toISOString().slice(0, 13) + ':00Z', agree: o.kgagree ?? 1.05, ...(o.kglvl ? { mode: 'level', fit: { ...o.kglvl, r2: .8, lo: 5, hi: 150 } } : {}) }) : null;
   const ext = o.ext === false ? null : {
     t: new Date(now - 3 * 60e3).toISOString().slice(0, 19) + '+00:00', src: 'cloudflare',
     sensors: sens.length ? sens : null,
     iqair: iqAqi == null ? null : { aqi: iqAqi, ts: iqTs, stations: ['Swiss Embassy in Bishkek'] },
     iqair_24h: iqAqi == null || o.iq24 === false ? null : { pm: r1(iqPm24), n: 22 },
     waqi: [], waqi_cities: { almaty: { aqi: 120, n: 3, station: 'Алматы, Жандосова' } },
-    fc_hourly: fch, openaq: [], kgm, kgk, safecast: [], winters: [
+    fc_hourly: fch, openaq: o.oaq ? [{ id: 6552561, name: '1000 Melochey Bishkek', prov: 'AirGradient', la: 42.87786, lo: 74.62213, v: { pm25: { v: r1(pmSens * 1.6), u: 'µg/m³', ts: new Date(now - 30 * 60e3).toISOString() } } }] : [], kgm, kgk, safecast: [], winters: [
       { label: '2024/25', daily: [...Array(90)].map((_, i) => 30 + (i % 7) * 3) },
       { label: '2025/26', daily: [...Array(90)].map((_, i) => 28 + (i % 5) * 4) },
       { label: '2026/27', daily: [...Array(15)].map((_, i) => 32 + (i % 4) * 5) }],
