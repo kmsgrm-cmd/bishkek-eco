@@ -24,6 +24,19 @@ const scTs = ms => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
 const errors = [];
 const safe = async (name, fn) => { try { return await fn(); } catch (e) { errors.push(`${name}: ${e.message}`); return undefined; } };
 
+// ---------- районы ----------
+// Городская цифра считается по районам: сначала типичное значение в каждом районе, потом — между районами. Так район,
+// где приборов много, не перевешивает остальные. Границы — те же, что на странице (osm.json, раз в сутки).
+const inRing = (la, lo, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [a1, o1] = r[i], [a2, o2] = r[j]; if ((o1 > lo) !== (o2 > lo) && la < (a2 - a1) * (lo - o1) / (o2 - o1) + a1) c = !c; } return c; };
+const districtOf = (st, la, lo) => { for (const d of st.fcin?.site?.districts || []) if (d.rings.some(g => inRing(la, lo, g))) return d.name; return null; };
+// середина по районам; приборы вне районов (если границ нет — все) считаются отдельной группой
+function byDistrict(st, items, inside = false) {
+  const g = {};
+  for (const x of items) { const d = districtOf(st, x.la, x.lo); if (d == null && inside && (st.fcin?.site?.districts || []).length) continue; (g[d ?? '—'] ||= []).push(x.v); }
+  const m = Object.values(g).map(median).filter(v => v != null);
+  return m.length ? median(m) : null;
+}
+
 // ---------- дворовые датчики ----------
 async function sampleSensors(st, now) {
   const list = await getJSON('https://data.sensor.community/airrohr/v1/filter/area=42.87,74.59,12', 40000);
@@ -48,12 +61,18 @@ async function sampleSensors(st, now) {
   for (const id in buf) { buf[id].s = buf[id].s.filter(x => now - x[0] < 25 * 36e5); if (!buf[id].s.length) delete buf[id]; }
 }
 
+// Выбросы: замер в 5 с лишним раз выше середины за тот же час (и больше чем на 20 мкг/м³) — обычно мусор, а не смог.
+const dropSpikes = v => { const m = median(v.filter(x => x != null)); return v.filter(x => x == null || !(m > 0 && x > 5 * m && x - m > 20)); };
+// Завис: за 2 часа не меньше 8 одинаковых замеров. Целые малые числа (до 20) не в счёт: датчики, которые отдают целые
+// значения, в чистом воздухе законно повторяют одно и то же число.
+const isStuck = v => v.length >= 8 && v.every(x => x === v[0]) && (v[0] >= 20 || !Number.isInteger(v[0]));
+
 // Суточное среднее считается как среднее почасовых средних: так перерывы в связи не перекашивают результат
 // в сторону часов, когда датчик передавал чаще. Нужны данные хотя бы за 18 часов из 24.
 function dayMean(h24, i) {
   const byH = {};
   for (const x of h24) if (x[i] != null) (byH[Math.floor(x[0] / 36e5)] ||= []).push(x[i]);
-  const hm = Object.values(byH).map(mean);
+  const hm = Object.values(byH).map(v => mean(i === 3 ? v : dropSpikes(v)));
   return hm.length >= 18 ? r1(mean(hm)) : null;
 }
 
@@ -63,8 +82,14 @@ function sensorAverages(st, now) {
     const h1 = b.s.filter(x => now - x[0] < 36e5), h24 = b.s.filter(x => now - x[0] < 24 * 36e5);
     if (h1.length < 3) continue; // меньше трёх замеров за час — среднее ненадёжно
     const col = (a, i) => a.map(x => x[i]).filter(x => x != null);
-    out.push({ id: +id, la: b.la, lo: b.lo, ts: scTs(h1[h1.length - 1][0]), pm25: r1(mean(col(h1, 1))), pm10: r1(mean(col(h1, 2))),
-      hum: r1(mean(col(h1, 3))), n1: h1.length, pm25_24h: dayMean(h24, 1), hum_24h: dayMean(h24, 3) });
+    // Одиночные скачки (замер в 5 с лишним раз выше середины за час) в среднее не берём: это обычно мусор, а не смог.
+    const m1 = median(col(h1, 1)), clean = h1.filter(x => x[1] == null || !(m1 > 0 && x[1] > 5 * m1 && x[1] - m1 > 20));
+    // Зависший датчик (см. isStuck) или нулевой: целый час ровно 0.
+    const h2 = col(b.s.filter(x => now - x[0] < 2 * 36e5), 1);
+    const flag = isStuck(h2) ? 'stuck' : col(h1, 1).every(v => v === 0) ? 'zero' : null;
+    const hrs = new Set(h24.filter(x => x[1] != null).map(x => Math.floor(x[0] / 36e5))).size;
+    out.push({ id: +id, la: b.la, lo: b.lo, ts: scTs(h1[h1.length - 1][0]), pm25: r1(mean(col(clean, 1))), pm10: r1(mean(col(clean, 2))),
+      hum: r1(mean(col(h1, 3))), n1: h1.length, spikes: h1.length - clean.length, flag, h24: hrs, pm25_24h: dayMean(h24, 1), hum_24h: dayMean(h24, 3) });
   }
   return out;
 }
@@ -131,8 +156,8 @@ async function fcInputs(st, now) {
   if (gh?.t && now - Date.parse(gh.t) < 2 * HOUR) fi.gh24 = { t: now, s: Object.fromEntries((gh.sensors || []).filter(x => x.pm25_24h != null).map(x => [x.id, [x.pm25_24h, x.hum_24h ?? null]])) };
   if (h) fi.rh = { t: now, v: byT(h, 'relative_humidity_2m') };
   if (!fi.site || now - fi.site.t > 6 * HOUR) { // список неисправных датчиков и суточный ход обновляются раз в сутки
-    const [m, p] = await Promise.all([safe('model.json', () => getJSON(SITE + '/model.json')), safe('profile.json', () => getJSON(SITE + '/profile.json'))]);
-    fi.site = { t: now, bad: m?.bad_sensors ?? fi.site?.bad ?? {}, prof: p ?? fi.site?.prof ?? null };
+    const [m, p, o] = await Promise.all([safe('model.json', () => getJSON(SITE + '/model.json')), safe('profile.json', () => getJSON(SITE + '/profile.json')), safe('osm.json', () => getJSON(SITE + '/osm.json'))]);
+    fi.site = { t: now, bad: m?.bad_sensors ?? fi.site?.bad ?? {}, prof: p ?? fi.site?.prof ?? null, districts: o?.districts ?? fi.site?.districts ?? [] };
   }
 }
 
@@ -156,10 +181,12 @@ function actualParts(st, t) {
     const x = b.s.filter(z => z[0] >= t && z[0] < t + HOUR); if (x.length < 3) continue;
     const hm = mean(x.map(z => z[3]).filter(z => z != null)), hum = hm ?? rh;
     if (hum != null && hum > 85) continue;
-    vals.push(mean(x.map(z => z[1]).filter(z => z != null)));
+    const v = x.map(z => z[1]).filter(z => z != null);
+    if (isStuck(b.s.filter(z => z[0] >= t - HOUR && z[0] < t + HOUR).map(z => z[1]).filter(z => z != null)) || v.every(z => z === 0)) continue; // завис или ноль
+    vals.push({ la: b.la, lo: b.lo, v: mean(dropSpikes(v)) });
   }
   const iq = (st.iqh || []).find(z => z[0] === t);
-  return { sens: vals.length ? median(vals) : null, iq: iq ? pmAqi(iq[1]) : null };
+  return { sens: vals.length ? byDistrict(st, vals) : null, iq: iq ? pmAqi(iq[1]) : null };
 }
 
 function forecast(st, sens, now) {
@@ -181,8 +208,13 @@ function forecast(st, sens, now) {
   if (meas == null || !(cams24 > 0)) return null;
   const k = Math.min(6, Math.max(1, meas / cams24)), f = shape(fi.site?.prof);
   // диапазон: по журналу, когда в нём не меньше двух суток сравнений, иначе в полтора раза в обе стороны
-  const ev = (st.fclogEval || []).map(e => e.a / e.pm).filter(x => x > 0);
+  // Ошибка растёт с дальностью прогноза, поэтому пределы считаются отдельно для каждой дальности (1, 3, 6, 12, 24 часа),
+  // если по ней в журнале не меньше 30 сравнений, иначе — по всем вместе.
+  const evAll = (st.fclogEval || []).filter(e => e.a > 0 && e.pm > 0), ev = evAll.map(e => e.a / e.pm);
   const lo = ev.length >= 48 ? Math.min(0.9, q(ev, 0.1)) : 1 / 1.5, hi = ev.length >= 48 ? Math.max(1.1, q(ev, 0.9)) : 1.5;
+  const band = {};
+  for (const l of LEADS) { const e = evAll.filter(x => x.l === l).map(x => x.a / x.pm); band[l] = e.length >= 30 ? [Math.min(0.9, q(e, 0.1)), Math.max(1.1, q(e, 0.9))] : [lo, hi]; }
+  const bandFor = i => band[LEADS.find(l => i <= l) ?? 24];
   // Привязка к нынешним измерениям: во сколько раз факт за последний полный час отличается от расчёта на тот же час.
   // Это отличие учитывается полностью для ближайших часов и постепенно сходит на нет (вдвое примерно за 4 часа),
   // чтобы прогноз на следующий час не расходился с тем, что показывают приборы сейчас.
@@ -193,7 +225,8 @@ function forecast(st, sens, now) {
   for (let i = 1; i <= 24; i++) {
     const t = H + i * HOUR, b = base(t); if (b == null) continue;
     const pm = b * r0 ** Math.exp(-(t - ta) / HOUR / 6);
-    hours.push({ t: new Date(t).toISOString().slice(0, 13) + ':00Z', pm: r1(pm), lo: r1(pm * lo), hi: r1(pm * hi) });
+    const [bl, bh] = bandFor(i);
+    hours.push({ t: new Date(t).toISOString().slice(0, 13) + ':00Z', pm: r1(pm), lo: r1(pm * bl), hi: r1(pm * bh) });
   }
   return { made: new Date(H).toISOString().slice(0, 13) + ':00Z', k: r1(k), basis: { iq24, sens24: r1(sens24), nsens: s24.length, cams24: r1(cams24), now_ratio: Math.round(r0 * 100) / 100 },
     range: { lo: Math.round(lo * 100) / 100, hi: Math.round(hi * 100) / 100, from_log: ev.length >= 48 }, hours };
@@ -211,7 +244,7 @@ function logForecast(st, log, fc, now) {
   const old = now - 31 * 24 * HOUR;
   log.e = log.e.filter(e => e.t > old); for (const t in log.act) if (+t < old) delete log.act[t];
   const done = log.e.filter(e => log.act[e.t] != null).map(e => ({ ...e, a: log.act[e.t] }));
-  st.fclogEval = done.slice(-24 * 14 * LEADS.length).map(e => ({ pm: e.pm, a: e.a }));
+  st.fclogEval = done.slice(-24 * 14 * LEADS.length).map(e => ({ pm: e.pm, a: e.a, l: e.l }));
   const acc = {};
   for (const l of LEADS) {
     const d = done.filter(e => e.l === l); if (!d.length) continue;
@@ -242,7 +275,7 @@ async function kgm(now) {
 function kgCompare(st, now) {
   const k = (st.slow?.kgm || []).filter(x => now - Date.parse(x.ts) < 3 * HOUR);
   st.kgh ||= {};
-  if (k.length) { const t = Math.floor(Math.max(...k.map(x => Date.parse(x.ts))) / HOUR) * HOUR; st.kgh[t] = [r1(median(k.map(x => x.pm25))), k.length]; }
+  if (k.length) { const t = Math.floor(Math.max(...k.map(x => Date.parse(x.ts))) / HOUR) * HOUR, v = byDistrict(st, k.map(x => ({ la: x.la, lo: x.lo, v: x.pm25 })), true); if (v != null) st.kgh[t] = [r1(v), k.length]; }
   if (st.kgcmp?.length && st.kgcmp[0].length < 7) st.kgcmp = []; // старый формат первых часов
   st.kgcmp ||= [];
   for (const ts of Object.keys(st.kgh)) {
@@ -269,7 +302,18 @@ function kgCoef(st, now) {
   // насколько сами IQAir и дворовые датчики согласны между собой в те же часы: без эталонного прибора это единственная
   // проверка, что шкала, к которой приводятся посты, не выдумана
   const both = r.filter(x => x[5] > 0 && x[6] > 0), agree = both.length >= 3 ? Math.round(median(both.map(x => x[5] / x[6])) * 100) / 100 : null;
-  return { k: Math.round(k * 100) / 100, n: r.length, from: new Date(r[0][0]).toISOString().slice(0, 13) + ':00Z', agree };
+  const out = { k: Math.round(k * 100) / 100, n: r.length, from: new Date(r[0][0]).toISOString().slice(0, 13) + ':00Z', agree };
+  // Если часов хватает и уровни смога были разными (втрое и больше), проверяем, не зависит ли расхождение от уровня:
+  // ln(посты) = a + b·ln(факт). При b заметно не равном 1 одного делителя мало — пересчёт идёт по этой формуле.
+  const refs = r.map(x => x[3]);
+  if (r.length >= 24 && Math.max(...refs) / Math.min(...refs) >= 3) {
+    const X = r.map(x => Math.log(x[3])), Y = r.map(x => Math.log(x[1])), mx = mean(X), my = mean(Y);
+    const b = X.reduce((s, x, i) => s + (x - mx) * (Y[i] - my), 0) / X.reduce((s, x) => s + (x - mx) ** 2, 0), a = my - b * mx;
+    const res = Y.map((y, i) => y - a - b * X[i]), r2 = 1 - res.reduce((s, e) => s + e * e, 0) / Y.reduce((s, y) => s + (y - my) ** 2, 0);
+    out.fit = { a: Math.round(a * 1000) / 1000, b: Math.round(b * 1000) / 1000, r2: Math.round(r2 * 100) / 100, lo: r1(Math.min(...refs)), hi: r1(Math.max(...refs)) };
+    if (b >= 0.5 && b <= 2 && (b < 0.85 || b > 1.15) && r2 >= 0.5) out.mode = 'level';
+  }
+  return out;
 }
 
 // ---------- раз в сутки ----------
