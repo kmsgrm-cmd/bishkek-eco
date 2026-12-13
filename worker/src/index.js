@@ -218,18 +218,29 @@ function forecast(st, sens, now) {
   // Привязка к нынешним измерениям: во сколько раз факт за последний полный час отличается от расчёта на тот же час.
   // Это отличие учитывается полностью для ближайших часов и постепенно сходит на нет (вдвое примерно за 4 часа),
   // чтобы прогноз на следующий час не расходился с тем, что показывают приборы сейчас.
-  const base = t => cams[t] != null ? cams[t] * k * f[(new Date(t).getUTCHours() + 6) % 24] : null;
-  let r0 = 1, ta = H;
-  for (const i of [1, 2]) { const t = H - i * HOUR, a = actual(st, t), b = base(t); if (a != null && b > 0) { r0 = Math.min(3, Math.max(1 / 3, a / b)); ta = t; break; } }
+  // Проверка на архиве 01.11–13.12.2026 (43 дня, см. заметку «Модель прогноза»): один расчёт CAMS × k на 12–24 часа
+  // вперёд ошибается не меньше, чем простой уровень последних суток с поправкой на время суток, а на ближайшие часы
+  // точнее всего «как сейчас». Поэтому прогноз — смесь трёх оценок:
+  //  · «как сейчас»: последний измеренный час с поправкой на суточный ход (вес exp(−часы/4): через час 0,78, через 6 — 0,22);
+  //  · CAMS × k с суточной поправкой, привязанный к последнему часу (привязка сходит на нет за ~12 часов);
+  //  · уровень последних суток (meas) × обычный суточный ход замеров.
+  // Две последние берутся поровну. На архиве смесь точнее прежнего способа примерно на 8 % на всех дальностях.
+  const lh = t => (new Date(t).getUTCHours() + 6) % 24, base = t => cams[t] != null ? cams[t] * k * f[lh(t)] : null;
+  const pmP = fi.site?.prof?.measured, pOK = Array.isArray(pmP) && pmP.filter(x => x > 0).length >= 18;
+  const pAvg = pOK ? mean(pmP.filter(x => x > 0)) : null, dh = h => pOK && pmP[h] > 0 ? pmP[h] / pAvg : 1;
+  let r0 = 1, ta = H, a0 = null;
+  for (const i of [1, 2]) { const t = H - i * HOUR, a = actual(st, t), b = base(t); if (a != null && b > 0) { r0 = Math.min(10, Math.max(0.1, a / b)); ta = t; a0 = a; break; } }
   const hours = [];
   for (let i = 1; i <= 24; i++) {
     const t = H + i * HOUR, b = base(t); if (b == null) continue;
-    const pm = b * r0 ** Math.exp(-(t - ta) / HOUR / 6);
+    const mCams = b * r0 ** Math.exp(-(t - ta) / HOUR / 12), mDay = meas * dh(lh(t));
+    const wNow = a0 != null ? Math.exp(-i / 4) : 0, mNow = a0 != null ? a0 * dh(lh(t)) / dh(lh(ta)) : 0;
+    const pm = wNow * mNow + (1 - wNow) * (mCams + mDay) / 2;
     const [bl, bh] = bandFor(i);
     hours.push({ t: new Date(t).toISOString().slice(0, 13) + ':00Z', pm: r1(pm), lo: r1(pm * bl), hi: r1(pm * bh) });
   }
   return { made: new Date(H).toISOString().slice(0, 13) + ':00Z', k: r1(k), basis: { iq24, sens24: r1(sens24), nsens: s24.length, cams24: r1(cams24), now_ratio: Math.round(r0 * 100) / 100 },
-    range: { lo: Math.round(lo * 100) / 100, hi: Math.round(hi * 100) / 100, from_log: ev.length >= 48 }, hours };
+    range: { lo: Math.round(lo * 100) / 100, hi: Math.round(hi * 100) / 100, from_log: ev.length >= 48 }, method: 'blend', hours };
 }
 
 // журнал: раз в час записываем прогноз на 1, 3, 6, 12 и 24 часа вперёд и факт за прошедший час

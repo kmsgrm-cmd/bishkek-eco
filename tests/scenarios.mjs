@@ -76,7 +76,7 @@ export function scenario(o) {
   else if (fchMode === 'ok' || fchMode === 'stale') {
     const made = fchMode === 'stale' ? hNow - 5 * H : hNow, hours = [];
     for (let i = 1; i <= 24; i++) { const t = made + i * H, pm = meas(t); hours.push({ t: new Date(t).toISOString().slice(0, 13) + ':00Z', pm: r1(pm), lo: r1(pm / 1.5), hi: r1(pm * 1.5) }); }
-    fch = { made: new Date(made).toISOString().slice(0, 13) + ':00Z', k: r1(camsK), basis: { iq24: iqPm24 == null ? null : r1(iqPm24), sens24: r1(measDayMean), nsens: 5, cams24: r1(measDayMean / camsK), now_ratio: 1 }, range: { lo: .67, hi: 1.5, from_log: false }, hours, acc: { 6: { n: 40, mae: 14, hit: 71, cover: 78 }, 24: { n: 30, mae: 22, hit: 55, cover: 70 } } };
+    fch = { made: new Date(made).toISOString().slice(0, 13) + ':00Z', k: r1(camsK), basis: { iq24: iqPm24 == null ? null : r1(iqPm24), sens24: r1(measDayMean), nsens: 5, cams24: r1(measDayMean / camsK), now_ratio: 1 }, range: { lo: .67, hi: 1.5, from_log: false }, method: o.fcold ? undefined : 'blend', hours, acc: { 6: { n: 40, mae: 14, hit: 71, cover: 78 }, 24: { n: 30, mae: 22, hit: 55, cover: 70 } } };
   }
   const iqTs = new Date(now - 20 * 60e3).toISOString();
   // посты Кыргызгидромета: типичное значение — как у дворовых датчиков, чтобы главная цифра считалась так же, как в модели выше
