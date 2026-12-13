@@ -43,6 +43,8 @@ for (const hour of [8, 20]) cases.push({ hour, aqi: 180, kgk: 3.3, kglvl: { a: 1
 for (const hour of [10, 22]) cases.push({ hour, aqi: 130, edge: true }, { hour, aqi: 80, edge: 2, kg: false }, { hour: hour - 1, aqi: 250, edge: true, kgk: null, layout: hour === 10 });
 // сверка постов не готова: уровни пока одинаковые; посты не повторяют смог; недорогой датчик в OpenAQ (не должен входить в цифру)
 for (const hour of [7, 19]) cases.push({ hour, aqi: 130, kgk: 'flat' }, { hour, aqi: 130, kgk: 'bad' }, { hour, aqi: 130, oaq: true }, { hour, aqi: 130, oaq: true, sensors: false });
+// прогноз по часам от сборщика старого образца (пока воркер не обновился)
+for (const hour of [9, 21]) cases.push({ hour, aqi: 130, fcold: true });
 // вёрстка на телефоне шириной 360 px — при длинных и коротких числах
 cases.push({ hour: 15, aqi: 350, layout: true, iq: 95 }, { hour: 9, aqi: 30, layout: true }, { hour: 21, aqi: 180, layout: true, fch: 'wait', iq24: false });
 // всё отказало
