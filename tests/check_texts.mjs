@@ -39,6 +39,8 @@ for (const hour of [3, 12, 18]) cases.push({ hour, aqi: 130, kgk: 3.3 }, { hour,
 for (const hour of [6, 16]) cases.push({ hour, aqi: 130, kgk: 3.3, kgnow: 3 }, { hour, aqi: 130, kgk: 3.3, kgagree: 2.2 });
 // расхождение постов зависит от уровня смога; один датчик завис
 for (const hour of [8, 20]) cases.push({ hour, aqi: 180, kgk: 3.3, kglvl: { a: 1.6, b: .75 } }, { hour, aqi: 130, stuck: true });
+// датчики у порога (вдвое выше и вдвое ниже соседних), в том числе без постов — тогда район держится на одном датчике
+for (const hour of [10, 22]) cases.push({ hour, aqi: 130, edge: true }, { hour, aqi: 80, edge: 2, kg: false }, { hour: hour - 1, aqi: 250, edge: true, kgk: null, layout: hour === 10 });
 // вёрстка на телефоне шириной 360 px — при длинных и коротких числах
 cases.push({ hour: 15, aqi: 350, layout: true, iq: 95 }, { hour: 9, aqi: 30, layout: true }, { hour: 21, aqi: 180, layout: true, fch: 'wait', iq24: false });
 // всё отказало
