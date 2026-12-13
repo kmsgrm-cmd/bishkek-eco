@@ -271,7 +271,7 @@ html{scroll-padding-top:60px}
     <li><a href="https://explore.openaq.org/">OpenAQ</a> — открытый сборник данных со станций.</li>
     <li><a href="https://aqicn.org/city/kyrgyzstan/bishkek/">AQICN / WAQI</a> — отсюда взяты названия улиц для дворовых датчиков; станция посольства США не передаёт данные с марта 2025 года.</li>
     <li><a href="https://maps.sensor.community/#12/42.8700/74.5900">sensor.community</a> — сеть дворовых датчиков.</li>
-    <li><a href="https://www.meteo.kg/ru/air-quality">Кыргызгидромет</a> — посты с автоматическими датчиками по всему городу и пригородам. Ведомство называет эти данные справочными. Берём только мелкую пыль PM2.5 и по часам сверяем посты с IQAir и дворовыми датчиками: посты обычно показывают больше, поэтому их числа пересчитываются на общую шкалу.</li>
+    <li><a href="https://www.meteo.kg/ru/air-quality">Кыргызгидромет</a> — посты с автоматическими датчиками по всему городу и пригородам. Ведомство называет эти данные справочными. Берём только мелкую пыль PM2.5 и по часам сверяем посты с IQAir и дворовыми датчиками: посты обычно показывают больше, поэтому их числа пересчитываются на общую шкалу. В расчёт посты входят, только когда сверка покрывает хотя бы сутки и чистые часы, и смог.</li>
     <li><a href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo Air Quality</a> (расчёт CAMS), <a href="https://open-meteo.com/">Open-Meteo погода</a>, <a href="https://open-meteo.com/en/docs/flood-api">Open-Meteo Flood</a> (расчёт GloFAS).</li>
     <li><a href="https://earthquake.usgs.gov/earthquakes/map/">USGS</a> и <a href="https://www.seismicportal.eu/">EMSC Seismic Portal</a> — землетрясения.</li>
     <li><a href="https://safecast.org/">Safecast</a> — радиационный фон.</li>
@@ -750,9 +750,9 @@ function render(D,live){
  section('compare',()=>{const C=(D.cities||[]).filter(x=>x.a!=null).sort((a,b)=>b.a-a.a);
   const WC=X.waqi_cities||{};for(const x of C){const w=x.slug?WC[x.slug]:null;x.m=x.n==='Бишкек'?med:(w&&w.aqi!=null?+w.aqi:null);x.st=x.n==='Бишкек'?'то же число, что на вкладке «Сводка»':(w&&w.n?`${w.n} ${plural(w.n,'станция','станции','станций')}, например ${w.station}`:'')}
   C.sort((a,b)=>(b.m??b.a)-(a.m??a.a));const hasM=C.some(x=>x.n!=='Бишкек'&&x.m!=null);
-  $('citySub').textContent=hasM?'Города расположены по измеренному индексу, от худшего к лучшему. Наведите курсор на город, чтобы увидеть станции.':'Измерений по другим городам сейчас нет, показан только компьютерный расчёт.';
+  $('citySub').textContent=hasM?'Города расположены по измеренному индексу, от худшего к лучшему. Под названием города написано, откуда взято измеренное значение.':'Измерений по другим городам сейчас нет, показан только компьютерный расчёт.';
   const cell=v=>{if(v==null)return '<td class="r note">—</td>';const k=cat(v);return `<td><div style="display:grid;grid-template-columns:minmax(0,1fr) 3em;gap:8px;align-items:center"><div class="bar"><i style="width:${Math.min(100,v/3)}%;background:${k[2]}"></i></div><span class="num" style="color:${k[2]}">${v}</span></div></td>`};
-  $('cities').innerHTML=C.length?'<thead><tr><th>Город</th><th>Измерено</th><th>Расчёт</th></tr></thead><tbody>'+C.map(x=>`<tr><td${x.n==='Бишкек'?' style="font-weight:700"':''} title="${esc(x.st)}">${esc(x.n)}</td>${cell(x.m)}${cell(x.a)}</tr>`).join('')+'</tbody>':'<tr><td class="empty">Нет данных.</td></tr>';
+  $('cities').innerHTML=C.length?'<thead><tr><th>Город</th><th>Измерено</th><th>Расчёт</th></tr></thead><tbody>'+C.map(x=>`<tr><td><span class="cn"${x.n==='Бишкек'?' style="font-weight:700"':''}>${esc(x.n)}</span>${x.st?`<span class="note" style="display:block">${esc(x.st)}</span>`:''}</td>${cell(x.m)}${cell(x.a)}</tr>`).join('')+'</tbody>':'<tr><td class="empty">Нет данных.</td></tr>';
   const W=X.winters||[];if(!W.length){$('winTab').innerHTML='<tr><td class="empty">Данные о прошлых зимах сейчас недоступны. Страница проверит их снова через 10 минут.</td></tr>';chart($('winFig'),[],[{ys:[]}],{});return}
   const n=Math.max(...W.map(w=>w.daily.length)),xs=[...Array(n)].map((_,i)=>i);const curW=W[W.length-1];
   const pal=['#9fb3c1','#7f97a8','#5f7b8f','#3e5f76','#2a4a60'];

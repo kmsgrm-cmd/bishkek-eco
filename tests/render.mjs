@@ -51,7 +51,8 @@ export async function renderScenario(browser, html, opts) {
       o[id] = cards.length ? [...cards].map(c => c.tagName === 'LI' ? c.textContent.trim() : [...c.children].map(x => x.textContent.trim()).filter(Boolean).join(' · ') || c.textContent.trim()) : el.textContent.trim();
     }
     o.hrShown = document.getElementById('hrParts').style.display !== 'none';
-    o.citiesRows = [...document.querySelectorAll('#cities tbody tr')].map(r => [...r.cells].map(c => c.textContent.trim()));
+    o.citiesRows = [...document.querySelectorAll('#cities tbody tr')].map(r => [...r.cells].map(c => (c.querySelector('.cn') || c).textContent.trim()));
+    o.citiesNotes = [...document.querySelectorAll('#cities tbody tr td:first-child .note')].map(n => n.textContent.trim());
     return o;
   }, IDS);
   // вёрстка на узком телефоне: ничего не вылезает за край карточек и страницы, на каждой вкладке
