@@ -125,7 +125,7 @@ html{scroll-padding-top:60px}
 <section class="band" id="summary" data-tab="summary"><div class="wrap">
   <div class="two sumtwo">
     <div><h2>Главное на сегодня</h2><ul class="sumAdv" id="sumAdv"></ul><a class="more" href="#advice">Все советы</a></div>
-    <div><h2>Прогноз на три дня</h2><div class="mini" id="sumFc"></div><a class="more" href="#forecast">Подробный прогноз</a></div>
+    <div><h2>Прогноз на три дня</h2><div class="mini" id="sumFc"></div><p class="note" id="sumFcAcc"></p><a class="more" href="#forecast">Подробный прогноз</a></div>
   </div>
 </div></section>
 
@@ -463,7 +463,7 @@ function render(D,live){
  const all=Object.values(last),hum={};for(const r of all)if(r.v.humidity!=null)hum[r.la+','+r.lo]=r.v.humidity;
  const street=(la,lo)=>stRu((X.waqi||[]).find(w=>Math.abs(w.la-la)<1e-4&&Math.abs(w.lo-lo)<1e-4)?.name);
  const AVG=!!(X.sensors&&X.sensors.length&&X.t&&Date.now()-new Date(X.t).getTime()<2*36e5); // если сборщик отстал, берём живые показания датчиков напрямую
- const pm=(AVG?X.sensors.map(s=>({id:s.id,la:s.la,lo:s.lo,ts:s.ts,v:{P2:s.pm25,P1:s.pm10},h:s.hum,p24:s.pm25_24h,h24:s.hum_24h,d:km(s.la,s.lo),st:street(s.la,s.lo)}))
+ const pm=(AVG?X.sensors.map(s=>({id:s.id,la:s.la,lo:s.lo,ts:s.ts,v:{P2:s.pm25,P1:s.pm10},h:s.hum,flag:s.flag||null,p24:s.pm25_24h,h24:s.hum_24h,d:km(s.la,s.lo),st:street(s.la,s.lo)}))
   :all.filter(r=>r.v.P2!=null).map(r=>({...r,h:hum[r.la+','+r.lo],d:km(r.la,r.lo),st:street(r.la,r.lo)}))).filter(r=>Date.now()-new Date(scTime(r.ts)).getTime()<3*36e5);pm.sort((a,b)=>a.d-b.d);
  // достоверность. 1) Датчики, которые по истории за многие недели устойчиво завышают или занижают показания
  // относительно соседних (втрое и больше за последние 30 дней; список считает ночной расчёт), исключаются всегда.
@@ -476,12 +476,20 @@ function render(D,live){
  for(const r of pm){if(r.h==null&&rhNow!=null){r.h=rhNow;r.hCity=true}if(r.p24!=null&&r.h24==null&&rh24!=null)r.h24=rh24}
  for(const r of pm){const b=BAD[String(r.id)];
   r.bad=b!=null?(b>1?`уже месяц показывает в ${nf(b,1)} раза больше соседних датчиков; скорее всего, он сломан`:`уже месяц показывает в ${nf(1/b,1)} раза меньше соседних датчиков; скорее всего, он сломан`):null;
+  r.stuck=r.flag==='stuck'?'уже два часа показывает одно и то же число; похоже, датчик завис':r.flag==='zero'?'целый час показывает ровно ноль; похоже, датчик неисправен':null;
   r.humid=r.h!=null&&r.h>85?(r.hCity?'сейчас туман или сырость (влажность в городе выше 85%), и датчик принимает капли воды за пыль':'сейчас сырость (влажность выше 85%), и датчик принимает капли воды за пыль'):null}
  // страховка от ошибки в списке неисправных: если по нему пришлось бы скрыть все датчики, кроме одного, он не применяется.
  // Влажность сюда не входит: в туман неисправный датчик не должен возвращаться в расчёт вместо отсеянных
  if(pm.filter(r=>!r.bad).length<2)for(const r of pm)r.bad=null;
- for(const r of pm){r.why=r.bad||r.humid;if(r.p24!=null&&r.h24!=null&&r.h24>85)r.bad24=true}
- const ok=pm.filter(r=>!r.why);const scMed=median(ok.map(r=>r.v.P2));
+ for(const r of pm){r.why=r.bad||r.stuck||r.humid;if(r.p24!=null&&r.h24!=null&&r.h24>85)r.bad24=true}
+ // Городская цифра по районам: сначала типичное значение в каждом районе, потом — между районами, чтобы район, где приборов
+ // много, не перевешивал остальные (так же считает сборщик). Приборы вне районов — отдельная группа; посты в пригородах в
+ // городскую цифру не входят.
+ const DISTS=(D.osm&&D.osm.districts)||[];
+ const inR=(la,lo,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[a1,o1]=r[i],[a2,o2]=r[j];if((o1>lo)!==(o2>lo)&&la<(a2-a1)*(lo-o1)/(o2-o1)+a1)c=!c}return c};
+ const distOf=(la,lo)=>{for(const d of DISTS)if(d.rings.some(g=>inR(la,lo,g)))return d.name;return null};
+ const byDist=(items,inside)=>{const g={};for(const x of items){if(x.v==null)continue;const d=distOf(x.la,x.lo);if(d==null&&inside&&DISTS.length)continue;(g[d??'—']||=[]).push(x.v)}const m=Object.values(g).map(median).filter(v=>v!=null);return m.length?median(m):null};
+ const ok=pm.filter(r=>!r.why);const scMed=byDist(ok.map(r=>({la:r.la,lo:r.lo,v:r.v.P2})));
  const oaq=(X.openaq||[]).filter(s=>s.v.pm25);const oaqMed=median(oaq.map(s=>s.v.pm25.v));
  // Посты Кыргызгидромета: автоматические датчики, данные ведомство называет справочными. Берём только PM2.5 и только свежие
  // (моложе 3 часов). Своих датчиков влажности у них нет, поэтому, как и для наших датчиков без гигрометра, в туман и сырость
@@ -491,27 +499,31 @@ function render(D,live){
  // посты с «фактом» (середина между IQAir и исправными дворовыми датчиками, без тумана) и даёт отношение k. Пока сверки нет
  // (меньше 3 часов) или посты расходятся слишком сильно, в главную цифру и в цвет районов они не входят.
  const KGk=X.kgk&&X.kgk.k>0?X.kgk:null;
- const KGall=(X.kgm||[]).filter(s=>s.pm25!=null&&s.la&&s.lo&&Date.now()-new Date(s.ts).getTime()<3*36e5).map(s=>({...s,d:km(s.la,s.lo),nm:kgRu(s.name),adj:KGk?Math.round(s.pm25/KGk.k*10)/10:null})).sort((a,b)=>a.d-b.d);
+ // если расхождение зависит от уровня смога (сборщик подобрал формулу ln(посты) = a + b·ln(факт)), пересчёт идёт по ней
+ const KGlvl=KGk&&KGk.mode==='level'&&KGk.fit&&KGk.fit.b>0?KGk.fit:null;
+ const kgConv=v=>KGk?(KGlvl?(v>0?Math.exp((Math.log(v)-KGlvl.a)/KGlvl.b):0):v/KGk.k):null,kgExpect=ref=>KGlvl?Math.exp(KGlvl.a+KGlvl.b*Math.log(ref)):ref*KGk.k;
+ const KGall=(X.kgm||[]).filter(s=>s.pm25!=null&&s.la&&s.lo&&Date.now()-new Date(s.ts).getTime()<3*36e5).map(s=>({...s,d:km(s.la,s.lo),nm:kgRu(s.name),adj:KGk?Math.round(kgConv(s.pm25)*10)/10:null})).sort((a,b)=>a.d-b.d);
  // В главную цифру — только посты не старше 2 часов (в таблице видны и до 3 часов, со временем замера).
  // Защита от сбоя: если прямо сейчас посты расходятся с IQAir и дворовыми датчиками вдвое сильнее (или слабее) обычного,
  // их не берём в расчёт: по одному коэффициенту за неделю такой сбой не исправить.
  const KGfresh=KGall.filter(s=>Date.now()-new Date(s.ts).getTime()<2*36e5);
  const refNow=median([iq?pmAqi(iq.aqi):null,scMed].filter(v=>v!=null)),kgRawNow=median(KGfresh.map(s=>s.pm25));
- const kgNowK=KGk&&refNow!=null&&refNow>=5&&kgRawNow!=null&&kgRawNow>=5?kgRawNow/refNow:null,kgOff=kgNowK!=null&&(kgNowK/KGk.k>2||kgNowK/KGk.k<.5);
- const KGwet=KGall.length&&rhNow!=null&&rhNow>85,KG=KGwet||!KGk||kgOff?[]:KGfresh,kgMed=median(KG.map(s=>s.adj));
+ const kgNowK=KGk&&refNow!=null&&refNow>=5&&kgRawNow!=null&&kgRawNow>=5?kgRawNow/refNow:null,kgDev=kgNowK!=null?kgRawNow/kgExpect(refNow):null,kgOff=kgDev!=null&&(kgDev>2||kgDev<.5);
+ const KGwet=KGall.length&&rhNow!=null&&rhNow>85,KG=KGwet||!KGk||kgOff?[]:KGfresh,KGcity=DISTS.length?KG.filter(s=>distOf(s.la,s.lo)):KG,kgMed=byDist(KGcity.map(s=>({la:s.la,lo:s.lo,v:s.adj})),true);
  const S=[];
  if(iq)S.push({n:'IQAir, весь город',ins:'индексом IQAir',tag:'станции IQAir, среднее за час',a:iq.aqi,pm:pmAqi(iq.aqi),t:fmtUTC(iq.ts)});
  if(oaqMed!=null)S.push({n:`Станции OpenAQ (${oaq.length})`,ins:'станциями OpenAQ',tag:'обновляются раз в 30 минут',a:aqiPM(oaqMed),pm:oaqMed,t:fmtUTC(oaq[0].v.pm25.ts)});
  if(scMed!=null)S.push({n:`Дворовые датчики (${ok.length})`,ins:'дворовыми датчиками',tag:AVG?'среднее за час':live.sc?'показания за последние минуты, менее надёжные':'старые данные',a:aqiPM(scMed),pm:scMed,t:pm[0]?fmtUTC(scTime(pm[0].ts)):''});
- if(kgMed!=null)S.push({n:`Посты Кыргызгидромета (${KG.length})`,ins:'постами Кыргызгидромета',tag:'сверены с IQAir и дворовыми датчиками',a:aqiPM(kgMed),pm:kgMed,t:fmtUTC(Math.max(...KG.map(s=>Date.parse(s.ts))))});
+ if(kgMed!=null)S.push({n:`Посты Кыргызгидромета (${KGcity.length})`,ins:'постами Кыргызгидромета',tag:'сверены с IQAir и дворовыми датчиками',a:aqiPM(kgMed),pm:kgMed,t:fmtUTC(Math.max(...KGcity.map(s=>Date.parse(s.ts))))});
  if(aq.us_aqi!=null)S.push({model:true,n:'Компьютерный расчёт CAMS',tag:'не измерение, обычно занижает смог',a:aq.us_aqi,pm:aq.pm2_5,t:fmtLoc(aq.time)});
  const MS=S.filter(x=>!x.model);const NOMEAS=!MS.length;const med=NOMEAS?null:Math.round(median(MS.map(x=>x.a))),c=NOMEAS?null:cat(med),lo=NOMEAS?null:Math.min(...MS.map(x=>x.a)),hi=NOMEAS?null:Math.max(...MS.map(x=>x.a));
  // районы: в какой район попадает каждый исправный датчик (границы — из OpenStreetMap, файл osm.json)
  const inRing=(la,lo,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[a1,o1]=r[i],[a2,o2]=r[j];if((o1>lo)!==(o2>lo)&&la<(a2-a1)*(lo-o1)/(o2-o1)+a1)c=!c}return c};
  const DIST=((D.osm&&D.osm.districts)||[]).map(d=>{const S=ok.filter(r=>d.rings.some(g=>inRing(r.la,r.lo,g)));for(const r of S)r.dist=d.name;
   const K=KGall.filter(r=>d.rings.some(g=>inRing(r.la,r.lo,g)));for(const r of K)r.dist=d.name;const Kok=K.filter(r=>KG.includes(r));const m=median([...S.map(r=>r.v.P2),...Kok.map(r=>r.adj)]);return{...d,short:d.name.replace(' район',''),n:S.length+Kok.length,ns:S.length,nk:Kok.length,nkAll:K.length,a:m==null?null:aqiPM(m)}}).sort((a,b)=>a.short.localeCompare(b.short,'ru'));
- section('summary',()=>{const V=[...ok.map(r=>aqiPM(r.v.P2)),...KG.map(s=>aqiPM(s.adj))].filter(v=>v!=null);if(iq)V.push(iq.aqi);
-  $('spread').textContent=!NOMEAS&&V.length>=2?`В разных частях города — от ${Math.min(...V)} до ${Math.max(...V)}.`:'';
+ section('summary',()=>{const V=[...ok.map(r=>aqiPM(r.v.P2)),...KGcity.map(s=>aqiPM(s.adj))].filter(v=>v!=null);if(iq)V.push(iq.aqi);
+  const one=!NOMEAS&&MS.length===1?` Сейчас цифра только по одному источнику (${MS[0].n.replace(/ \(\d+\)$/,'').replace(', весь город','').replace(/^[А-ЯЁ]/,c=>c.toLowerCase())}): перепроверить её другими приборами нельзя.`:'';
+  $('spread').textContent=((!NOMEAS&&V.length>=2?`В разных частях города — от ${Math.min(...V)} до ${Math.max(...V)}.`:'')+one).trim();
   $('distChips').innerHTML=!NOMEAS&&DIST.some(d=>d.a!=null)?'<span class="chip" style="border:0;background:none;padding-inline:0">По районам:</span>'+DIST.map(d=>d.a==null?`<span class="chip" title="${d.nkAll?'Исправных дворовых датчиков здесь нет, а посты Кыргызгидромета сейчас не учитываются: почему — на вкладке «Воздух и карта»':'В этом районе сейчас нет исправных датчиков и постов'}">${esc(d.short)}: ${d.nkAll?'нет проверенных данных':'нет датчиков'}</span>`:`<span class="chip" title="${esc(distWhat(d))}"><i style="background:${cat(d.a)[2]}"></i>${esc(d.short)} <b>${d.a}</b></span>`).join(''):''});
  section('air',()=>{
   if(NOMEAS){$('bigAqi').textContent='—';$('bigAqi').style.color='';$('headline').textContent='Нет свежих измерений воздуха';$('bigCat').textContent=pm.length&&pm.every(r=>r.why)?'Все дворовые датчики сейчас неисправны или ошибаются из-за тумана, а IQAir не присылает свежих данных.':'Приборы не присылают данных больше трёх часов.';
@@ -520,13 +532,14 @@ function render(D,live){
   $('bigAqi').textContent=med;$('bigAqi').style.color=c[2];
   $('headline').textContent=HEAD[CATS.indexOf(c)];
   $('bigCat').textContent='';
-  const how=iq&&scMed!=null&&MS.length===2?'Берём типичное значение по дворовым датчикам (половина из них показывает больше, половина — меньше) и усредняем его с индексом IQAir.'
+  const byD=` По ${[scMed!=null?'дворовым датчикам':'',kgMed!=null?'постам':''].filter(Boolean).join(' и ')} сначала берётся типичное значение в каждом районе, потом — середина между районами: так район, где приборов много, не перевешивает остальные.`;
+  const how=(iq&&scMed!=null&&MS.length===2?'Берём типичное значение по дворовым датчикам и усредняем его с индексом IQAir.'
    :MS.length>2?`Берём середину между показаниями ${MS.length} источников.`
    :MS.length===2?`Усредняем показания двух источников: между ${MS[0].ins} и ${MS[1].ins}.`
-   :scMed!=null?'Берём типичное значение по дворовым датчикам (половина из них показывает больше, половина — меньше). Другие источники сейчас не присылают свежих данных.'
+   :scMed!=null?'Берём типичное значение по дворовым датчикам. Другие источники сейчас не присылают свежих данных.'
    :kgMed!=null?'Сейчас это типичное значение по постам Кыргызгидромета: дворовые датчики и IQAir не присылают свежих данных.'
    :iq?'Сейчас это индекс IQAir: дворовые датчики не присылают свежих данных. IQAir обновляет его раз в час.'
-   :`Сейчас это ${MS[0].n}.`;
+   :`Сейчас это ${MS[0].n}.`)+(scMed!=null||kgMed!=null?byD:'');
   $('bigSub').textContent=how+(kgMed!=null?' Числа постов Кыргызгидромета пересчитаны по почасовой сверке с IQAir и дворовыми датчиками: посты обычно показывают больше.':'')+(scMed==null?'':AVG?' Показания — средние за последний час, число обновляется каждые 10 минут.':' Число обновляется каждые 10 минут.');
   pano(med)}
   $('srcs').innerHTML=S.map(x=>{const k=cat(x.a);return `<div class="row"><div>${esc(x.n)}<br><span class="tag">${esc(x.tag)}</span><div class="note">мелкой пыли около ${nf(x.pm)} мкг/м³ · <span class="ts">${esc(x.t)}</span></div></div><div class="bar"><i style="width:${Math.min(100,x.a/3)}%;background:${k[2]}"></i></div><div class="num" style="color:${k[2]}">${x.a}</div></div>`}).join('')+`<p class="note">Справа — индекс загрязнения. Полоса заполняется целиком при индексе 300.</p>`;
@@ -534,16 +547,16 @@ function render(D,live){
   const pm10s=median(ok.map(r=>r.v.P1)),pm10=ok.length>=2&&pm10s!=null?pm10s:null;
   const P=[[mPM!=null?'Мелкая пыль PM2.5 (по приборам)':'Мелкая пыль PM2.5',mPM??aq.pm2_5,15],[pm10!=null?'Пыль PM10 (по дворовым датчикам)':'Пыль PM10 (расчёт)',pm10??aq.pm10,45],['Диоксид азота NO₂ (выхлопы)',aq.nitrogen_dioxide,25],['Сернистый газ SO₂ (уголь)',aq.sulphur_dioxide,40],['Озон O₃',aq.ozone,100],['Угарный газ CO',aq.carbon_monoxide,4000],['Пыль из пустынь',aq.dust,null]];
   $('pollut').innerHTML=P.map(([n,v,w])=>`<div class="card"><span>${n}</span><b>${nf(v)} <small style="font-size:13px;font-weight:400">мкг/м³</small></b>${w?`<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,v/w*50)}%;background:${v>w?'var(--red)':'var(--teal)'}"></i></div><span>${nf(v/w*100)}% допустимого</span>`:'<span>нормы нет</span>'}</div>`).join('');
-  const hid=pm.filter(r=>r.why);const rows=ok.map(r=>{const a=aqiPM(r.v.P2),bad=r.why;return `<tr><td>${esc(r.st||'Датчик № '+r.id)} <span class="note">${r.dist?esc(r.dist)+' · ':''}sensor.community</span>${bad?`<span class="tag" style="color:var(--red)">${esc(bad)}</span>`:''}</td><td class="r">${nf(r.v.P2,1)}</td><td class="r">${nf(r.v.P1,1)}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">${r.h==null?'—':nf(r.h)+'%'+(r.hCity?' <span class="note">в городе</span>':'')}</td><td class="r">${nf(r.d,1)} км</td><td>${esc(fmtUTC(scTime(r.ts),{hour:'2-digit',minute:'2-digit'}))}</td></tr>`})
+  const hid=pm.filter(r=>r.why);const rows=ok.map(r=>{const a=aqiPM(r.v.P2),bad=r.why;return `<tr><td>${esc(r.st||'Датчик № '+r.id)} <span class="note">${r.dist?esc(r.dist)+' · ':''}sensor.community</span>${bad?`<span class="tag" style="color:var(--red)">${esc(bad)}</span>`:''}</td><td class="r">${nf(r.v.P2,1)}</td><td class="r">${nf(r.v.P1,1)}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">${r.h==null?'—':nf(r.h)+'%'+(r.hCity?' <span class="note">в городе</span>':'')+(r.h>70&&r.h<=85?' <span class="note">сыро: может немного завышать</span>':'')}</td><td class="r">${nf(r.d,1)} км</td><td>${esc(fmtUTC(scTime(r.ts),{hour:'2-digit',minute:'2-digit'}))}</td></tr>`})
    .concat(oaq.map(s=>{const a=aqiPM(s.v.pm25.v);return `<tr><td>${esc(s.name||'Станция')} <span class="note">OpenAQ${s.prov?' · '+esc(s.prov):''}</span></td><td class="r">${nf(s.v.pm25.v,1)}</td><td class="r">${s.v.pm10?nf(s.v.pm10.v,1):'—'}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">—</td><td class="r">${s.la!=null?nf(km(s.la,s.lo),1)+' км':'—'}</td><td>${esc(fmtUTC(s.v.pm25.ts))}</td></tr>`}));
   const raz=x=>{const t=nf(x,1);return `${t} ${t.includes(',')?'раза':plural(+t,'раз','раза','раз')}`},kgN=KGk?KGk.n:X.kgk?.n||0,kgH=`${kgN} ${plural(kgN,'час','часа','часов')}`;
   $('kgTab').innerHTML=KGall.length?'<thead><tr><th>Место</th><th class="r">Мелкая пыль PM2.5 по данным поста, мкг/м³</th><th class="r">После сверки</th><th class="r">Индекс</th><th class="r">До центра</th><th>Время</th></tr></thead><tbody>'+KGall.map(s=>{const a=s.adj==null?null:aqiPM(s.adj);return `<tr><td>${esc(s.nm)} <span class="note">${s.dist?esc(s.dist)+' · ':''}Кыргызгидромет</span></td><td class="r">${nf(s.pm25,1)}</td><td class="r">${s.adj==null?'—':nf(s.adj,1)}</td><td class="r" style="color:${a==null||!KG.includes(s)?'inherit':cat(a)[2]};font-weight:700">${a??'—'}</td><td class="r">${nf(s.d,1)} км</td><td>${esc(fmtUTC(s.ts,{hour:'2-digit',minute:'2-digit'}))}</td></tr>`}).join('')+'</tbody>':'<tr><td class="empty">Свежих данных с постов Кыргызгидромета сейчас нет.</td></tr>';
   $('kgSum').textContent=KGall.length?`Посты Кыргызгидромета: ${KGall.length} ${plural(KGall.length,'пост','поста','постов')} на связи`:'Посты Кыргызгидромета: сейчас не на связи';
-  const ag=KGk&&KGk.agree>0?KGk.agree:null,agTxt=ag==null?'':ag>=.67&&ag<=1.5?' IQAir и дворовые датчики при этом близки друг к другу, а это две независимые сети. Какая из сетей ближе к истине, без эталонного прибора сказать нельзя, но посты расходятся с обеими.':` Но и сами IQAir и дворовые датчики за время сверки расходятся между собой примерно в ${raz(ag>=1?ag:1/ag)}, поэтому эта сверка приблизительная.`;
+  const ag=KGk&&KGk.agree>0&&(KGlvl||Math.abs(KGk.k-1)>=0.1)?KGk.agree:null,agTxt=ag==null?'':ag>=.67&&ag<=1.5?' IQAir и дворовые датчики при этом близки друг к другу, а это две независимые сети. Какая из сетей ближе к истине, без эталонного прибора сказать нельзя, но посты расходятся с обеими.':` Но и сами IQAir и дворовые датчики за время сверки расходятся между собой примерно в ${raz(ag>=1?ag:1/ag)}, поэтому эта сверка приблизительная.`;
   const kgHow=!KGk?(X.kgk?.why==='посты слишком сильно расходятся с другими приборами'?'Сейчас посты расходятся с IQAir и исправными дворовыми датчиками больше чем в 4 раза. Таким числам верить нельзя, поэтому посты не входят ни в главную цифру, ни в цвет районов.'
     :`Посты ещё не сверены с другими приборами: для этого нужны хотя бы 3 часа общих замеров без тумана${kgN?`, пока есть ${kgH}`:''}. До тех пор их числа не входят ни в главную цифру, ни в цвет районов.`)
-   :kgOff?`Обычно посты показывают примерно в ${raz(KGk.k)} ${KGk.k>=1?'больше':'меньше'}, чем IQAir и исправные дворовые датчики, а сейчас — в ${raz(kgNowK>=1?kgNowK:1/kgNowK)} ${kgNowK>=1?'больше':'меньше'}. Похоже на сбой, поэтому сейчас посты не входят ни в главную цифру, ни в цвет районов.`
-   :(Math.abs(KGk.k-1)<0.1?`В те же часы посты показывают почти то же, что IQAir и исправные дворовые датчики (сверка за ${kgH} без тумана), поэтому их числа берутся как есть.`
+   :kgOff?(KGlvl?`Сейчас посты расходятся с IQAir и исправными дворовыми датчиками не так, как обычно: показывают примерно в ${raz(kgDev>=1?kgDev:1/kgDev)} ${kgDev>=1?'больше':'меньше'} ожидаемого.`:`Обычно посты показывают примерно в ${raz(KGk.k)} ${KGk.k>=1?'больше':'меньше'}, чем IQAir и исправные дворовые датчики, а сейчас — в ${raz(kgNowK>=1?kgNowK:1/kgNowK)} ${kgNowK>=1?'больше':'меньше'}.`)+' Похоже на сбой, поэтому сейчас посты не входят ни в главную цифру, ни в цвет районов.'
+   :(KGlvl?`Посты обычно показывают больше, чем IQAir и исправные дворовые датчики, причём расхождение зависит от уровня смога (сверка за ${kgH} без тумана). Поэтому их числа не делятся на одно число, а пересчитываются по формуле, подобранной по этой сверке.`:Math.abs(KGk.k-1)<0.1?`В те же часы посты показывают почти то же, что IQAir и исправные дворовые датчики (сверка за ${kgH} без тумана), поэтому их числа берутся как есть.`
    :KGk.k>1?`В те же часы посты показывают примерно в ${raz(KGk.k)} больше, чем IQAir и исправные дворовые датчики (сверка за ${kgH} без тумана). Поэтому их числа здесь поделены на это число: так посты можно сравнивать с другими приборами, а районы, где наших датчиков нет, получают оценку на той же шкале.`
    :`В те же часы посты показывают примерно в ${raz(1/KGk.k)} меньше, чем IQAir и исправные дворовые датчики (сверка за ${kgH} без тумана). Поэтому их числа здесь умножены на это число: так посты можно сравнивать с другими приборами.`)+agTxt;
   $('kgNote').textContent='Это автоматические датчики Кыргызгидромета; ведомство называет их данные справочными. Берём только мелкую пыль PM2.5, а посты, которые молчат больше трёх часов, не показываем. '+(KGwet?'Сейчас в городе туман или сырость (влажность выше 85%), а такие датчики принимают капли воды за пыль. Поэтому показания постов сейчас не учитываются ни в главной цифре, ни в цвете районов.':kgHow);
@@ -662,6 +675,9 @@ function render(D,live){
    return {mini,full:`<div class="card"><span>${esc(name)}, ${esc(new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'}))}</span><b style="color:${cat(a)[2]}">≈ ${a}</b><span class="risk" style="background:${r[1]}">Погода: ${r[0]}</span><span style="display:block">Ожидаемый уровень — «${esc(cat(a)[1].toLowerCase())}». ${wind==null?'':wind<1.5?`Ветер слабый, ${nf(wind,1)} м/с, смог почти не уносит.`:`Ветер ${nf(wind,1)} м/с.`} ${low?`Воздух застаивается у земли ${low} ${plural(low,'час','часа','часов')} из ${bl.length}.`:'Воздух у земли не застаивается.'} ${prec>=0.05?`Осадки — ${nf(prec,1)} мм.`:'Без осадков.'}</span></div>`}}).filter(Boolean).slice(0,3);
   for(const c of cards)MINI.push(c.mini);
   $('sumFc').innerHTML=MINI.length?MINI.join(''):'<p class="empty">Прогноз сейчас недоступен.</p>';
+  // точность прогноза — рядом с ним, а не только в пояснении на другой вкладке
+  const A24=X.fc_hourly&&X.fc_hourly.acc&&X.fc_hourly.acc[24]&&X.fc_hourly.acc[24].n>=24?X.fc_hourly.acc[24]:null;
+  $('sumFcAcc').textContent=!MINI.length?'':A24?`Прогноз приблизительный: на сутки вперёд он в последние дни ошибался в среднем на ${A24.mae} ${plural(A24.mae,'пункт','пункта','пунктов')} индекса.`:'Прогноз приблизительный: насколько он точен, ещё проверяется.';
   $('fcst').innerHTML=cards.length?cards.map(c=>c.full).join(''):'<p class="empty">Прогноз сейчас недоступен: не ответил расчёт загрязнения или прогноз погоды. Страница проверит данные снова через 10 минут.</p>';
   if(!cards.length){$('fcstNote').textContent='';return}
   $('fcstNote').textContent=`Как считается: компьютерный расчёт CAMS на каждый день умножен на ${nf(k,1)}${SHP?' и поправлен на то, как смог обычно меняется за сутки':''}, потому что ${kBasis}.${usedFH?' Ближайшие часы взяты из прогноза по часам.':''} ${kKind==='day'?'Множитель считается по целым суткам, поэтому случайные скачки датчиков на прогноз не влияют.':kKind==='nomeas'?'Когда приборы снова пришлют данные, множитель пересчитается по ним.':kKind==='night'?'Когда за последние сутки наберётся достаточно данных, множитель пересчитается по ним.':kKind==='hour'?'Множитель по одному часу ненадёжен, и прогноз может заметно ошибаться.':''} Множитель не бывает больше 6. Строка «Погода» показывает, разгонит ли погода смог: его уносят ветер и осадки, а в безветрие, особенно когда сверху лежит тёплый воздух, он остаётся над городом.`});
@@ -682,7 +698,7 @@ function render(D,live){
    {lab:t=>hh(t),tipf:i=>`${hh(xs[i])} — индекс около ${ys[i]} (от ${aqiPM(FHH[i].lo)} до ${aqiPM(FHH[i].hi)})`});
   $('hrSub').textContent=[BETTER?`Лучшее время, чтобы проветрить, — ${span(BETTER.from,BETTER.to)}, индекс около ${aqiPM(BETTER.m)}.`:'В ближайшие сутки воздух не станет заметно чище, чем сейчас.',WORSE?`Хуже всего будет ${span(WORSE.from,WORSE.to)}, индекс около ${aqiPM(WORSE.m)}${aqiPM(WORSE.m)>100?': в это время окна лучше держать закрытыми':''}.`:''].filter(Boolean).join(' ');
   const A6=FH.acc&&(FH.acc[6]||FH.acc[3]),L6=FH.acc&&FH.acc[6]?6:3;
-  $('hrNote').textContent=`Столбцы — ожидаемый индекс по часам, пунктир — в каких пределах он, скорее всего, будет. Как считается: компьютерный расчёт CAMS на каждый час умножен на ${nf(FH.k,1)} (как и в прогнозе по дням) и поправлен на то, как смог обычно меняется за сутки. Ближайшие часы подогнаны под то, что приборы показывают сейчас. Прогноз обновляется каждый час. ${FH.range.from_log?'Пределы взяты так, что 8 раз из 10 настоящее значение в них попадало.':'Пока прогнозов, проверенных на деле, мало, пределы взяты с запасом: от двух третей до полутора от ожидаемого.'} ${A6&&A6.n>=24?`Как прогноз сбывался за последние дни (на ${L6} ${plural(L6,'час','часа','часов')} вперёд): ошибался в среднем на ${A6.mae} ${plural(A6.mae,'пункт','пункта','пунктов')} индекса, уровень угадал в ${A6.hit}% случаев.`:'Каждый прогноз сверяется с тем, что потом показали приборы; через пару суток здесь появится, насколько он точен.'}`});
+  $('hrNote').textContent=`Столбцы — ожидаемый индекс по часам, пунктир — в каких пределах он, скорее всего, будет. Как считается: компьютерный расчёт CAMS на каждый час умножен на ${nf(FH.k,1)} (как и в прогнозе по дням) и поправлен на то, как смог обычно меняется за сутки. Ближайшие часы подогнаны под то, что приборы показывают сейчас. Прогноз обновляется каждый час. ${FH.range.from_log?'Пределы подобраны по прошлым ошибкам прогноза, отдельно для каждой дальности, так, чтобы в них попадали 8 значений из 10.':'Пока прогнозов, проверенных на деле, мало, пределы взяты с запасом: от двух третей до полутора от ожидаемого.'} ${A6&&A6.n>=24?`Как прогноз сбывался за последние дни (на ${L6} ${plural(L6,'час','часа','часов')} вперёд): ошибался в среднем на ${A6.mae} ${plural(A6.mae,'пункт','пункта','пунктов')} индекса, уровень угадал в ${A6.hit}% случаев${A6.cover!=null?`, а в пределы настоящее значение попало в ${A6.cover}% случаев`:''}.`:'Каждый прогноз сверяется с тем, что потом показали приборы; через пару суток здесь появится, насколько он точен.'}`});
  // суточный профиль
  section('trends',()=>{const P=D.prof;if(!P){chart($('profFig'),[],[{ys:[]}],{});$('profNote').textContent='График появится после ночного пересчёта.';return}
   const hrs=[...Array(24)].map((_,i)=>i),cur=+new Date().toLocaleString('sv-SE',{timeZone:TZ}).slice(11,13);

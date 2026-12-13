@@ -27,7 +27,7 @@ export const DATE = '2026-12-15';
  * o.iq — индекс IQAir (по умолчанию как у датчиков; null — IQAir молчит);
  * o.sensors — false: датчиков нет; o.fch — 'ok' | 'none' | 'wait' | 'stale' (почасовой прогноз сборщика);
  * o.ext — false: сборщик не ответил вовсе; o.iq24 — false: суточного IQAir ещё нет; o.weather — 'calm' | 'windy';
- * o.cams — множитель занижения CAMS (по умолчанию 3); o.kg — false: постов Кыргызгидромета нет; o.kgk — во сколько раз посты завышают (null — ещё не сверены); o.kgnow — сбой: посты сейчас расходятся ещё во столько раз; o.kgagree — отношение датчиков к IQAir в журнале сверки; o.rh — влажность в городе, %.
+ * o.cams — множитель занижения CAMS (по умолчанию 3); o.kg — false: постов Кыргызгидромета нет; o.kgk — во сколько раз посты завышают (null — ещё не сверены); o.kgnow — сбой: посты сейчас расходятся ещё во столько раз; o.kgagree — отношение датчиков к IQAir в журнале сверки; o.kglvl — {a, b}: расхождение постов зависит от уровня; o.stuck — один датчик завис; o.rh — влажность в городе, %.
  */
 export function scenario(o) {
   const hour = o.hour, minute = o.minute ?? 37;
@@ -66,7 +66,7 @@ export function scenario(o) {
   // сборщик данных
   const sens = o.sensors === false ? [] : [[34313, .72], [52798, .9], [76617, 1], [83895, 1.08], [100460, 1.3], [35745, 7]].map(([id, f], i) => ({
     id, la: 42.84 + i * 0.01, lo: 74.56 + i * 0.012, ts: scTs(now - 4 * 60e3), pm25: r1(pmSens * f), pm10: r1(pmSens * f * 1.3),
-    hum: i % 2 ? 60 : null, pm25_24h: r1(pmSens * mean(P) / P[curH] * f), hum_24h: i % 2 ? 62 : null,
+    flag: o.stuck && i === 1 ? 'stuck' : null, hum: i % 2 ? 60 : null, pm25_24h: r1(pmSens * mean(P) / P[curH] * f), hum_24h: i % 2 ? 62 : null,
   }));
   const iqAqi = o.iq === undefined ? o.aqi : o.iq;
   const iqPm24 = iqAqi == null ? null : pmAqi(iqAqi) * mean(P) / P[curH];
@@ -76,7 +76,7 @@ export function scenario(o) {
   else if (fchMode === 'ok' || fchMode === 'stale') {
     const made = fchMode === 'stale' ? hNow - 5 * H : hNow, hours = [];
     for (let i = 1; i <= 24; i++) { const t = made + i * H, pm = meas(t); hours.push({ t: new Date(t).toISOString().slice(0, 13) + ':00Z', pm: r1(pm), lo: r1(pm / 1.5), hi: r1(pm * 1.5) }); }
-    fch = { made: new Date(made).toISOString().slice(0, 13) + ':00Z', k: r1(camsK), basis: { iq24: iqPm24 == null ? null : r1(iqPm24), sens24: r1(measDayMean), nsens: 5, cams24: r1(measDayMean / camsK), now_ratio: 1 }, range: { lo: .67, hi: 1.5, from_log: false }, hours, acc: { 6: { n: 40, mae: 14, hit: 71 } } };
+    fch = { made: new Date(made).toISOString().slice(0, 13) + ':00Z', k: r1(camsK), basis: { iq24: iqPm24 == null ? null : r1(iqPm24), sens24: r1(measDayMean), nsens: 5, cams24: r1(measDayMean / camsK), now_ratio: 1 }, range: { lo: .67, hi: 1.5, from_log: false }, hours, acc: { 6: { n: 40, mae: 14, hit: 71, cover: 78 }, 24: { n: 30, mae: 22, hit: 55, cover: 70 } } };
   }
   const iqTs = new Date(now - 20 * 60e3).toISOString();
   // посты Кыргызгидромета: типичное значение — как у дворовых датчиков, чтобы главная цифра считалась так же, как в модели выше
@@ -87,8 +87,8 @@ export function scenario(o) {
   const kgOn = o.kg !== false && (o.iq === undefined || o.iq === null);
   // o.kgk — во сколько раз посты завышают (по умолчанию 1); null — посты ещё не сверены (мало часов)
   const kgK = o.kgk === undefined ? 1 : o.kgk;
-  const kgm = kgOn ? KG_POSTS.map(([name, la, lo, f], i) => ({ id: 300 + i, name, la, lo, pm25: r1(pmSens * f * (kgK ?? 3) * (o.kgnow ?? 1)), ts: new Date(now - 25 * 60e3).toISOString() })) : [];
-  const kgk = kgOn ? (kgK == null ? { k: null, n: 1, why: 'мало часов для сверки' } : { k: kgK, n: 30, from: new Date(now - 2 * DAY).toISOString().slice(0, 13) + ':00Z', agree: o.kgagree ?? 1.05 }) : null;
+  const kgm = kgOn ? KG_POSTS.map(([name, la, lo, f], i) => ({ id: 300 + i, name, la, lo, pm25: r1((o.kglvl ? Math.exp(o.kglvl.a + o.kglvl.b * Math.log(pmSens * f)) : pmSens * f * (kgK ?? 3)) * (o.kgnow ?? 1)), ts: new Date(now - 25 * 60e3).toISOString() })) : [];
+  const kgk = kgOn ? (kgK == null ? { k: null, n: 1, why: 'мало часов для сверки' } : { k: kgK, n: 30, from: new Date(now - 2 * DAY).toISOString().slice(0, 13) + ':00Z', agree: o.kgagree ?? 1.05, ...(o.kglvl ? { mode: 'level', fit: { ...o.kglvl, r2: .8, lo: 5, hi: 150 } } : {}) }) : null;
   const ext = o.ext === false ? null : {
     t: new Date(now - 3 * 60e3).toISOString().slice(0, 19) + '+00:00', src: 'cloudflare',
     sensors: sens.length ? sens : null,
