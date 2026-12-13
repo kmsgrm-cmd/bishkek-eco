@@ -15,7 +15,7 @@ export function buildPage() {
 }
 
 // элементы с текстом; карточки собираются по отдельности, чтобы правила видели, к чему относится число
-const IDS = ['stat', 'bigAqi', 'headline', 'bigCat', 'spread', 'distChips', 'distNote', 'bigSub', 'sumAdv', 'sumFc', 'advSub', 'adv', 'srcs', 'pollut', 'scHidden',
+const IDS = ['stat', 'bigAqi', 'headline', 'bigCat', 'spread', 'distChips', 'distNote', 'bigSub', 'sumAdv', 'sumFc', 'sumFcCat', 'advSub', 'adv', 'srcs', 'pollut', 'scHidden',
   'hrSub', 'hrParts', 'hrNote', 'fcst', 'fcstNote', 'trendSub', 'profHead', 'profNote', 'citySub', 'cities', 'winHead', 'qHead', 'wNow', 'sun', 'rad', 'foot'];
 
 export async function openBrowser() {
