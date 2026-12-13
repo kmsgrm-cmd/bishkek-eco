@@ -266,7 +266,10 @@ function kgCoef(st, now) {
   if (r.length < 3) return { k: null, n: r.length, why: 'мало часов для сверки' };
   const k = median(r.map(x => x[1] / x[3]));
   if (!(k >= 0.25 && k <= 4)) return { k: null, n: r.length, raw: Math.round(k * 100) / 100, why: 'посты слишком сильно расходятся с другими приборами' };
-  return { k: Math.round(k * 100) / 100, n: r.length, from: new Date(r[0][0]).toISOString().slice(0, 13) + ':00Z' };
+  // насколько сами IQAir и дворовые датчики согласны между собой в те же часы: без эталонного прибора это единственная
+  // проверка, что шкала, к которой приводятся посты, не выдумана
+  const both = r.filter(x => x[5] > 0 && x[6] > 0), agree = both.length >= 3 ? Math.round(median(both.map(x => x[5] / x[6])) * 100) / 100 : null;
+  return { k: Math.round(k * 100) / 100, n: r.length, from: new Date(r[0][0]).toISOString().slice(0, 13) + ':00Z', agree };
 }
 
 // ---------- раз в сутки ----------
