@@ -137,7 +137,7 @@ html{scroll-padding-top:60px}
 
 <section class="band alt" id="air" data-tab="air"><div class="wrap">
   <h2>Что показывают приборы</h2>
-  <p class="sub">Главная вредная примесь зимой — мелкая пыль PM2.5: частицы дыма и сажи в 30 раз тоньше волоса. Они проникают глубоко в лёгкие. Разные приборы измеряют эту пыль по-разному. Точнее всего — приборы IQAir. Дешёвые дворовые датчики в туман и сырость завышают показания. Компьютерный расчёт CAMS оценивает весь город сразу и грубо, обычно занижая смог. Поэтому здесь показаны все три источника.</p>
+  <p class="sub">Главная вредная примесь зимой — мелкая пыль PM2.5: частицы дыма и сажи в 30 раз тоньше волоса. Они проникают глубоко в лёгкие. Разные приборы измеряют эту пыль по-разному. Точнее всего — приборы IQAir. Дешёвые дворовые датчики в туман и сырость завышают показания. Посты Кыргызгидромета — тоже автоматические датчики; ведомство называет их данные справочными. Компьютерный расчёт CAMS оценивает весь город сразу и грубо, обычно занижая смог. Поэтому здесь показаны все источники рядом.</p>
   <div class="srcs" id="srcs"></div>
   <div class="grid" id="pollut"></div>
   <p class="note">Проценты — доля от допустимого за сутки по нормам Всемирной организации здравоохранения (для озона — за 8 часов). Мелкая пыль — по приборам, пыль PM10 — по дворовым датчикам, если они работают. Остальное не измеряется: это компьютерный расчёт CAMS для квадрата 10 на 10 км вокруг центра.</p>
@@ -145,6 +145,10 @@ html{scroll-padding-top:60px}
   <p class="note">Здесь только исправные датчики. В туман и сырость (влажность выше 85%) дешёвый датчик принимает капли воды за пыль, поэтому такие показания убираются. Если у датчика нет своего измерителя влажности, берётся влажность по городу. Убираются и датчики, которые месяц подряд показывают втрое больше или втрое меньше соседей: они, скорее всего, сломаны. Разница между дворами в два-три раза бывает настоящей, поэтому такие датчики остаются.</p>
   <div class="scroll"><table class="stack" id="scTab"></table></div>
   <p class="note" id="scHidden"></p>
+  <details class="how"><summary id="kgSum">Посты Кыргызгидромета</summary>
+    <p class="note" id="kgNote"></p>
+    <div class="scroll"><table class="stack" id="kgTab"></table></div>
+  </details>
 </div></section>
 
 <section class="band" id="forecast" data-tab="forecast"><div class="wrap">
@@ -265,6 +269,7 @@ html{scroll-padding-top:60px}
     <li><a href="https://explore.openaq.org/">OpenAQ</a> — открытый сборник данных со станций.</li>
     <li><a href="https://aqicn.org/city/kyrgyzstan/bishkek/">AQICN / WAQI</a> — отсюда взяты названия улиц для дворовых датчиков; станция посольства США не передаёт данные с марта 2025 года.</li>
     <li><a href="https://maps.sensor.community/#12/42.8700/74.5900">sensor.community</a> — сеть дворовых датчиков.</li>
+    <li><a href="https://www.meteo.kg/ru/air-quality">Кыргызгидромет</a> — посты с автоматическими датчиками по всему городу и пригородам. Ведомство называет эти данные справочными. Берём только мелкую пыль PM2.5.</li>
     <li><a href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo Air Quality</a> (расчёт CAMS), <a href="https://open-meteo.com/">Open-Meteo погода</a>, <a href="https://open-meteo.com/en/docs/flood-api">Open-Meteo Flood</a> (расчёт GloFAS).</li>
     <li><a href="https://earthquake.usgs.gov/earthquakes/map/">USGS</a> и <a href="https://www.seismicportal.eu/">EMSC Seismic Portal</a> — землетрясения.</li>
     <li><a href="https://safecast.org/">Safecast</a> — радиационный фон.</li>
@@ -304,7 +309,8 @@ async function getExt(){const gh='https://raw.githubusercontent.com/kmsgrm-cmd/b
   else if(c.pm25_24h==null&&s.pm25_24h!=null){c.pm25_24h=s.pm25_24h;c.hum_24h=s.hum_24h}}
  const iqs=fr.map(o=>o.iqair).filter(x=>x&&x.ts).sort((a,b)=>new Date(b.ts)-new Date(a.ts));
  const iq24=fr.map(o=>o.iqair_24h).filter(Boolean).sort((a,b)=>b.n-a.n);
- return {...best,sensors:Object.keys(by).length?Object.values(by):best.sensors,iqair:iqs[0]||best.iqair,iqair_24h:iq24[0]||null,fc_hourly:fr.map(o=>o.fc_hourly).find(Boolean)||null}}
+ return {...best,sensors:Object.keys(by).length?Object.values(by):best.sensors,iqair:iqs[0]||best.iqair,iqair_24h:iq24[0]||null,fc_hourly:fr.map(o=>o.fc_hourly).find(Boolean)||null,
+  kgm:fr.map(o=>o.kgm).filter(x=>x&&x.length).sort((a,b)=>Math.max(...b.map(s=>Date.parse(s.ts)))-Math.max(...a.map(s=>Date.parse(s.ts))))[0]||best.kgm||null}}
 const URLS={
  fc:()=>'https://api.open-meteo.com/v1/forecast?latitude=42.87&longitude=74.59&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure,cloud_cover&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,boundary_layer_height,precipitation&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,uv_index_max,sunrise,sunset&timezone=Asia%2FBishkek&past_days=7&forecast_days=7&wind_speed_unit=ms',
  aq:()=>'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=42.87&longitude=74.59&current=us_aqi,european_aqi,pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide,dust,uv_index&hourly=pm2_5,pm10&past_days=7&forecast_days=4&timezone=Asia%2FBishkek',
@@ -341,6 +347,13 @@ const HEAD=['Воздух в Бишкеке чистый','Воздух в Би�
 const ST_FIX={'Юнусалиева Болота':'Юнусалиева'};
 const stRu=s=>{if(!s)return s;const m=/^(.+?)\s+(улица|проспект|переулок|бульвар|шоссе|микрорайон|жилмассив)$/.exec(s);if(!m)return s;
  const n=ST_FIX[m[1]]||m[1];return /(ая|ий|ый|ой|ое)$/.test(n)?n+' '+m[2]:m[2][0].toUpperCase()+m[2].slice(1)+' '+n};
+// названия постов Кыргызгидромета: «ж/м. Кок-Жар, ул. Кок-Жар/ ул. Конорчок, 48» → «Жилмассив Кок-Жар, улица Кок-Жар / улица Конорчок, 48»
+const kgRu=s=>{if(!s)return 'Пост Кыргызгидромета';const b='(^|[\\s,/(])';
+ return s.replace(/\(?ПНЗ\s*[-№]?\s*(\d+)\)?/g,'(пост № $1)').replace(/\(Авто-кая станция\)/g,'(автоматическая станция)')
+  .replace(new RegExp(b+'ж[/.]м\\.?\\s*','g'),'$1жилмассив ').replace(new RegExp(b+'ул\\.\\s*','g'),'$1улица ').replace(new RegExp(b+'пр\\.\\s*','g'),'$1проспект ')
+  .replace(new RegExp(b+'ср\\.?\\s*шк\\.\\s*','g'),'$1средняя школа ').replace(new RegExp(b+'им\\.\\s*','g'),'$1имени ').replace(new RegExp(b+'д\\.\\s*','g'),'$1дом ')
+  .replace(/(\d+)\s*-?\s*мкрн\.?/g,'$1-й микрорайон').replace(new RegExp(b+'мкрн\\.?\\s*','g'),'$1микрорайон ').replace(new RegExp(b+'[сcС]\\.?\\s+(?=[А-ЯЁ])','g'),'$1село ')
+  .replace(/\s*\/\s*/g,' / ').replace(/(\d) \/ (\d)/g,'$1/$2').replace(/\s+,/g,',').replace(/\s{2,}/g,' ').trim().replace(/^./,c=>c.toUpperCase())};
 const deg=v=>nf(v,1).replace('-','−')+'°';
 const plural=(n,a,b,c)=>{const m=n%100,k=n%10;return m>10&&m<20?c:k===1?a:k>=2&&k<=4?b:c};
 const cat=a=>CATS.find(c=>a<=c[0])||CATS[5];
@@ -388,11 +401,11 @@ let MAP=null,LAYERS={},mapMode='air';
 function setMap(mode){mapMode=mode;for(const[b,m]of[['mAir','air'],['mSrc','src'],['mQuake','quake']])$(b).setAttribute('aria-pressed',mode===m);
  if(!MAP)return;for(const k in LAYERS)MAP.removeLayer(LAYERS[k]);if(LAYERS[mode])LAYERS[mode].addTo(MAP);
  if(mode==='quake')MAP.setView([LAT,LON],6);else MAP.setView([LAT,LON],mode==='src'?11:12);
- $('legend').innerHTML=mode==='src'?'<span><i style="background:#11293a;border-radius:2px"></i>ТЭЦ и электростанции</span><span><i style="background:#8a5a2b"></i>свалка</span><span><i style="background:#ec7f1c;opacity:.6"></i>жилмассивы частной застройки: многие дома топят углём</span><span><i style="background:#d8232a;border-radius:2px;height:4px;vertical-align:3px"></i>магистрали</span><span>Расположение — по OpenStreetMap; список жилмассивов составлен вручную.</span>':mode==='air'?CATS.map(c=>`<span><i style="background:${c[2]}"></i>${esc(c[1])}</span>`).join('')+'<span>малый круг — дворовый датчик, квадрат — станция, большой круг — индекс IQAir по городу; районы закрашены по их датчикам, серые — без исправных датчиков</span>':'<span><i style="background:var(--red)"></i>эпицентр; чем больше круг, тем выше магнитуда</span><span>окружности — 100, 250 и 500 км от Бишкека</span>'}
+ $('legend').innerHTML=mode==='src'?'<span><i style="background:#11293a;border-radius:2px"></i>ТЭЦ и электростанции</span><span><i style="background:#8a5a2b"></i>свалка</span><span><i style="background:#ec7f1c;opacity:.6"></i>жилмассивы частной застройки: многие дома топят углём</span><span><i style="background:#d8232a;border-radius:2px;height:4px;vertical-align:3px"></i>магистрали</span><span>Расположение — по OpenStreetMap; список жилмассивов составлен вручную.</span>':mode==='air'?CATS.map(c=>`<span><i style="background:${c[2]}"></i>${esc(c[1])}</span>`).join('')+'<span>круг с чёрной обводкой — дворовый датчик, маленький круг с белой обводкой — пост Кыргызгидромета, квадрат — станция, большой круг — индекс IQAir по городу; районы закрашены по датчикам и постам в них, серые — без исправных</span>':'<span><i style="background:var(--red)"></i>эпицентр; чем больше круг, тем выше магнитуда</span><span>окружности — 100, 250 и 500 км от Бишкека</span>'}
 function buildMap(pts,QQ,OSM,DIST){if(!window.L){$('leaf').innerHTML='<p class="empty">Не удалось загрузить карту.</p>';return}
  if(!MAP){MAP=L.map('leaf',{scrollWheelZoom:false});L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(MAP)}
- const air=L.layerGroup();for(const d of DIST||[]){const c=d.a==null?'#9aa7b0':cat(d.a)[2];const pg=L.polygon(d.rings,{color:c,weight:2,fillColor:c,fillOpacity:d.a==null?.08:.22});pg.bindTooltip(d.a==null?`${d.name}: исправных датчиков нет`:`${d.name}: индекс ${d.a} (${d.n} ${plural(d.n,'датчик','датчика','датчиков')})`,{sticky:true});air.addLayer(pg)}for(const p of pts){if(p.la==null||p.aqi==null)continue;const c=cat(p.aqi)[2];
-  const m=p.kind==='station'?L.rectangle([[p.la-.0025,p.lo-.0035],[p.la+.0025,p.lo+.0035]],{color:'#000',weight:1,fillColor:c,fillOpacity:.9}):L.circleMarker([p.la,p.lo],{radius:p.kind==='city'?14:9,color:p.bad?'#888':'#000',weight:p.kind==='city'?3:1,dashArray:p.bad?'3':null,fillColor:c,fillOpacity:.85});
+ const air=L.layerGroup();for(const d of DIST||[]){const c=d.a==null?'#9aa7b0':cat(d.a)[2];const pg=L.polygon(d.rings,{color:c,weight:2,fillColor:c,fillOpacity:d.a==null?.08:.22});pg.bindTooltip(d.a==null?`${d.name}: исправных датчиков и постов нет`:`${d.name}: индекс ${d.a} (${d.n} ${plural(d.n,'прибор','прибора','приборов')})`,{sticky:true});air.addLayer(pg)}for(const p of pts){if(p.la==null||p.aqi==null)continue;const c=cat(p.aqi)[2];
+  const m=p.kind==='kg'?L.circleMarker([p.la,p.lo],{radius:6,color:'#fff',weight:2,fillColor:c,fillOpacity:.95}):p.kind==='station'?L.rectangle([[p.la-.0025,p.lo-.0035],[p.la+.0025,p.lo+.0035]],{color:'#000',weight:1,fillColor:c,fillOpacity:.9}):L.circleMarker([p.la,p.lo],{radius:p.kind==='city'?14:9,color:p.bad?'#888':'#000',weight:p.kind==='city'?3:1,dashArray:p.bad?'3':null,fillColor:c,fillOpacity:.85});
   const el=document.createElement('div');el.innerHTML=`<b></b><br><span></span>`;el.querySelector('b').textContent=p.name;el.querySelector('span').textContent=p.text;m.bindPopup(el);air.addLayer(m)}
  const qk=L.layerGroup();for(const r of[100,250,500])qk.addLayer(L.circle([LAT,LON],{radius:r*1000,color:'#7a8b97',weight:1,fill:false}));
  qk.addLayer(L.circleMarker([LAT,LON],{radius:5,color:'#11293a',fillColor:'#11293a',fillOpacity:1}).bindTooltip('Бишкек'));
@@ -468,19 +481,26 @@ function render(D,live){
  for(const r of pm){r.why=r.bad||r.humid;if(r.p24!=null&&r.h24!=null&&r.h24>85)r.bad24=true}
  const ok=pm.filter(r=>!r.why);const scMed=median(ok.map(r=>r.v.P2));
  const oaq=(X.openaq||[]).filter(s=>s.v.pm25);const oaqMed=median(oaq.map(s=>s.v.pm25.v));
+ // Посты Кыргызгидромета: автоматические датчики, данные ведомство называет справочными. Берём только PM2.5 и только свежие
+ // (моложе 3 часов). Своих датчиков влажности у них нет, поэтому, как и для наших датчиков без гигрометра, в туман и сырость
+ // (влажность в городе выше 85%) их показания не учитываются: капли воды такие датчики принимают за пыль.
+ const KGall=(X.kgm||[]).filter(s=>s.pm25!=null&&s.la&&s.lo&&Date.now()-new Date(s.ts).getTime()<3*36e5).map(s=>({...s,d:km(s.la,s.lo),nm:kgRu(s.name)})).sort((a,b)=>a.d-b.d);
+ const KGwet=KGall.length&&rhNow!=null&&rhNow>85,KG=KGwet?[]:KGall,kgMed=median(KG.map(s=>s.pm25));
  const S=[];
  const iq=X.iqair&&Date.now()-new Date(X.iqair.ts).getTime()<3*36e5?X.iqair:null;
- if(iq)S.push({n:'IQAir, весь город',tag:'точные приборы, среднее за час',a:iq.aqi,pm:pmAqi(iq.aqi),t:fmtUTC(iq.ts)});
- if(oaqMed!=null)S.push({n:`Станции OpenAQ (${oaq.length})`,tag:'обновляются раз в 30 минут',a:aqiPM(oaqMed),pm:oaqMed,t:fmtUTC(oaq[0].v.pm25.ts)});
- if(scMed!=null)S.push({n:`Дворовые датчики (${ok.length})`,tag:AVG?'среднее за час':live.sc?'показания за последние минуты, менее надёжные':'старые данные',a:aqiPM(scMed),pm:scMed,t:pm[0]?fmtUTC(scTime(pm[0].ts)):''});
+ if(iq)S.push({n:'IQAir, весь город',ins:'индексом IQAir',tag:'точные приборы, среднее за час',a:iq.aqi,pm:pmAqi(iq.aqi),t:fmtUTC(iq.ts)});
+ if(oaqMed!=null)S.push({n:`Станции OpenAQ (${oaq.length})`,ins:'станциями OpenAQ',tag:'обновляются раз в 30 минут',a:aqiPM(oaqMed),pm:oaqMed,t:fmtUTC(oaq[0].v.pm25.ts)});
+ if(scMed!=null)S.push({n:`Дворовые датчики (${ok.length})`,ins:'дворовыми датчиками',tag:AVG?'среднее за час':live.sc?'показания за последние минуты, менее надёжные':'старые данные',a:aqiPM(scMed),pm:scMed,t:pm[0]?fmtUTC(scTime(pm[0].ts)):''});
+ if(kgMed!=null)S.push({n:`Посты Кыргызгидромета (${KG.length})`,ins:'постами Кыргызгидромета',tag:'автоматические датчики, данные справочные',a:aqiPM(kgMed),pm:kgMed,t:fmtUTC(Math.max(...KG.map(s=>Date.parse(s.ts))))});
  if(aq.us_aqi!=null)S.push({model:true,n:'Компьютерный расчёт CAMS',tag:'не измерение, обычно занижает смог',a:aq.us_aqi,pm:aq.pm2_5,t:fmtLoc(aq.time)});
  const MS=S.filter(x=>!x.model);const NOMEAS=!MS.length;const med=NOMEAS?null:Math.round(median(MS.map(x=>x.a))),c=NOMEAS?null:cat(med),lo=NOMEAS?null:Math.min(...MS.map(x=>x.a)),hi=NOMEAS?null:Math.max(...MS.map(x=>x.a));
  // районы: в какой район попадает каждый исправный датчик (границы — из OpenStreetMap, файл osm.json)
  const inRing=(la,lo,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[a1,o1]=r[i],[a2,o2]=r[j];if((o1>lo)!==(o2>lo)&&la<(a2-a1)*(lo-o1)/(o2-o1)+a1)c=!c}return c};
- const DIST=((D.osm&&D.osm.districts)||[]).map(d=>{const S=ok.filter(r=>d.rings.some(g=>inRing(r.la,r.lo,g)));for(const r of S)r.dist=d.name;const m=median(S.map(r=>r.v.P2));return{...d,short:d.name.replace(' район',''),n:S.length,a:m==null?null:aqiPM(m)}}).sort((a,b)=>a.short.localeCompare(b.short,'ru'));
- section('summary',()=>{const V=ok.map(r=>aqiPM(r.v.P2)).filter(v=>v!=null);if(iq)V.push(iq.aqi);
+ const DIST=((D.osm&&D.osm.districts)||[]).map(d=>{const S=ok.filter(r=>d.rings.some(g=>inRing(r.la,r.lo,g)));for(const r of S)r.dist=d.name;
+  const K=KGall.filter(r=>d.rings.some(g=>inRing(r.la,r.lo,g)));for(const r of K)r.dist=d.name;const Kok=KGwet?[]:K;const m=median([...S.map(r=>r.v.P2),...Kok.map(r=>r.pm25)]);return{...d,short:d.name.replace(' район',''),n:S.length+Kok.length,a:m==null?null:aqiPM(m)}}).sort((a,b)=>a.short.localeCompare(b.short,'ru'));
+ section('summary',()=>{const V=[...ok.map(r=>aqiPM(r.v.P2)),...KG.map(s=>aqiPM(s.pm25))].filter(v=>v!=null);if(iq)V.push(iq.aqi);
   $('spread').textContent=!NOMEAS&&V.length>=2?`В разных частях города — от ${Math.min(...V)} до ${Math.max(...V)}.`:'';
-  $('distChips').innerHTML=!NOMEAS&&DIST.some(d=>d.a!=null)?'<span class="chip" style="border:0;background:none;padding-inline:0">По районам:</span>'+DIST.map(d=>d.a==null?`<span class="chip" title="В этом районе сейчас нет исправных датчиков">${esc(d.short)}: нет датчиков</span>`:`<span class="chip" title="${d.n} ${plural(d.n,'датчик','датчика','датчиков')}"><i style="background:${cat(d.a)[2]}"></i>${esc(d.short)} <b>${d.a}</b></span>`).join(''):''});
+  $('distChips').innerHTML=!NOMEAS&&DIST.some(d=>d.a!=null)?'<span class="chip" style="border:0;background:none;padding-inline:0">По районам:</span>'+DIST.map(d=>d.a==null?`<span class="chip" title="В этом районе сейчас нет исправных датчиков и постов">${esc(d.short)}: нет датчиков</span>`:`<span class="chip" title="${d.n} ${plural(d.n,'прибор','прибора','приборов')}: дворовые датчики и посты Кыргызгидромета"><i style="background:${cat(d.a)[2]}"></i>${esc(d.short)} <b>${d.a}</b></span>`).join(''):''});
  section('air',()=>{
   if(NOMEAS){$('bigAqi').textContent='—';$('bigAqi').style.color='';$('headline').textContent='Нет свежих измерений воздуха';$('bigCat').textContent=pm.length&&pm.every(r=>r.why)?'Все дворовые датчики сейчас неисправны или ошибаются из-за тумана, а IQAir не присылает свежих данных.':'Приборы не присылают данных больше трёх часов.';
    $('bigCat').textContent+=` Старые показания мы не используем. ${aq.us_aqi!=null?`Компьютерный расчёт даёт ${aq.us_aqi}, но он обычно занижает смог. `:''}Страница проверит данные снова через 10 минут.`;$('bigSub').textContent='';pano(aq.us_aqi||0)}
@@ -490,9 +510,12 @@ function render(D,live){
   $('bigCat').textContent='';
   const how=iq&&scMed!=null&&MS.length===2?'Берём типичное значение по дворовым датчикам (половина из них показывает больше, половина — меньше) и усредняем его с индексом IQAir.'
    :MS.length>2?`Берём середину между показаниями ${MS.length} источников.`
-   :scMed!=null?'Берём типичное значение по дворовым датчикам (половина из них показывает больше, половина — меньше). IQAir сейчас не присылает данных.'
-   :'Сейчас это индекс IQAir: дворовые датчики не присылают свежих данных. IQAir обновляет его раз в 30 минут.';
-  $('bigSub').textContent=how+(scMed==null?'':AVG?' Показания — средние за последний час, число обновляется каждые 5 минут.':' Число обновляется каждые 5 минут.');
+   :MS.length===2?`Усредняем показания двух источников: между ${MS[0].ins} и ${MS[1].ins}.`
+   :scMed!=null?'Берём типичное значение по дворовым датчикам (половина из них показывает больше, половина — меньше). Другие источники сейчас не присылают свежих данных.'
+   :kgMed!=null?'Сейчас это типичное значение по постам Кыргызгидромета: дворовые датчики и IQAir не присылают свежих данных.'
+   :iq?'Сейчас это индекс IQAir: дворовые датчики не присылают свежих данных. IQAir обновляет его раз в 30 минут.'
+   :`Сейчас это ${MS[0].n}.`;
+  $('bigSub').textContent=how+(scMed==null?'':AVG?' Показания — средние за последний час, число обновляется каждые 10 минут.':' Число обновляется каждые 10 минут.');
   pano(med)}
   $('srcs').innerHTML=S.map(x=>{const k=cat(x.a);return `<div class="row"><div>${esc(x.n)}<br><span class="tag">${esc(x.tag)}</span><div class="note">мелкой пыли около ${nf(x.pm)} мкг/м³ · <span class="ts">${esc(x.t)}</span></div></div><div class="bar"><i style="width:${Math.min(100,x.a/3)}%;background:${k[2]}"></i></div><div class="num" style="color:${k[2]}">${x.a}</div></div>`}).join('')+`<p class="note">Справа — индекс загрязнения. Полоса заполняется целиком при индексе 300.</p>`;
   const mPM=NOMEAS?null:median(MS.map(x=>x.pm).filter(v=>v!=null));
@@ -501,6 +524,9 @@ function render(D,live){
   $('pollut').innerHTML=P.map(([n,v,w])=>`<div class="card"><span>${n}</span><b>${nf(v)} <small style="font-size:13px;font-weight:400">мкг/м³</small></b>${w?`<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,v/w*50)}%;background:${v>w?'var(--red)':'var(--teal)'}"></i></div><span>${nf(v/w*100)}% допустимого</span>`:'<span>нормы нет</span>'}</div>`).join('');
   const hid=pm.filter(r=>r.why);const rows=ok.map(r=>{const a=aqiPM(r.v.P2),bad=r.why;return `<tr><td>${esc(r.st||'Датчик № '+r.id)} <span class="note">${r.dist?esc(r.dist)+' · ':''}sensor.community</span>${bad?`<span class="tag" style="color:var(--red)">${esc(bad)}</span>`:''}</td><td class="r">${nf(r.v.P2,1)}</td><td class="r">${nf(r.v.P1,1)}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">${r.h==null?'—':nf(r.h)+'%'+(r.hCity?' <span class="note">в городе</span>':'')}</td><td class="r">${nf(r.d,1)} км</td><td>${esc(fmtUTC(scTime(r.ts),{hour:'2-digit',minute:'2-digit'}))}</td></tr>`})
    .concat(oaq.map(s=>{const a=aqiPM(s.v.pm25.v);return `<tr><td>${esc(s.name||'Станция')} <span class="note">OpenAQ${s.prov?' · '+esc(s.prov):''}</span></td><td class="r">${nf(s.v.pm25.v,1)}</td><td class="r">${s.v.pm10?nf(s.v.pm10.v,1):'—'}</td><td class="r" style="color:${cat(a)[2]};font-weight:700">${a}</td><td class="r">—</td><td class="r">${s.la!=null?nf(km(s.la,s.lo),1)+' км':'—'}</td><td>${esc(fmtUTC(s.v.pm25.ts))}</td></tr>`}));
+  $('kgTab').innerHTML=KGall.length?'<thead><tr><th>Место</th><th class="r">Мелкая пыль PM2.5, мкг/м³</th><th class="r">Индекс</th><th class="r">До центра</th><th>Время</th></tr></thead><tbody>'+KGall.map(s=>{const a=aqiPM(s.pm25);return `<tr><td>${esc(s.nm)} <span class="note">${s.dist?esc(s.dist)+' · ':''}Кыргызгидромет</span></td><td class="r">${nf(s.pm25,1)}</td><td class="r" style="color:${KGwet?'inherit':cat(a)[2]};font-weight:700">${a}</td><td class="r">${nf(s.d,1)} км</td><td>${esc(fmtUTC(s.ts,{hour:'2-digit',minute:'2-digit'}))}</td></tr>`}).join('')+'</tbody>':'<tr><td class="empty">Свежих данных с постов Кыргызгидромета сейчас нет.</td></tr>';
+  $('kgSum').textContent=KGall.length?`Посты Кыргызгидромета: ${KGall.length} ${plural(KGall.length,'пост','поста','постов')} на связи`:'Посты Кыргызгидромета: сейчас не на связи';
+  $('kgNote').textContent=KGwet?'Сейчас в городе туман или сырость (влажность выше 85%), а такие датчики принимают капли воды за пыль. Поэтому показания постов сейчас не учитываются ни в главной цифре, ни в цвете районов.':'Это автоматические датчики Кыргызгидромета. Ведомство называет их данные справочными. Берём только мелкую пыль PM2.5: другие числа в открытых данных постов ненадёжны. Посты, которые не выходили на связь больше трёх часов, не показываем.';
   $('scTab').innerHTML='<thead><tr><th>Место</th><th class="r">Мелкая пыль PM2.5'+(AVG?' за час':'')+', мкг/м³</th><th class="r">Пыль PM10</th><th class="r">Индекс</th><th class="r">Влажность</th><th class="r">До центра</th><th>Время</th></tr></thead><tbody>'+rows.join('')+'</tbody>';
   $('scHidden').textContent=hid.length?`${hid.length===1?'Скрыт один датчик, которому':`${plural(hid.length,'Скрыт','Скрыты','Скрыто')} ${hid.length} ${plural(hid.length,'датчик','датчика','датчиков')}, которым`} сейчас нельзя верить. ${hid.map(r=>`${r.st||'Датчик № '+r.id}: ${r.why}.`).join(' ')} ${hid.length===1?'Его показаний':'Их показаний'} нет ни в цифрах, ни на карте.`:''});
  // почасовой прогноз считает сборщик на Cloudflare (он же ведёт журнал «прогноз против факта»); устаревший не показываем
@@ -656,6 +682,7 @@ function render(D,live){
  // карта
  section('map',()=>{const pts=ok.map(r=>{const a=aqiPM(r.v.P2),bad=!!r.why;return{la:r.la,lo:r.lo,aqi:a,kind:'sensor',bad,name:r.st||'Датчик № '+r.id,text:`Индекс ${a} · мелкой пыли ${nf(r.v.P2,1)} мкг/м³${bad?' · '+r.why:''}`}});
   for(const s of oaq)pts.push({la:s.la,lo:s.lo,aqi:aqiPM(s.v.pm25.v),kind:'station',name:s.name||'Станция OpenAQ',text:`Индекс ${aqiPM(s.v.pm25.v)} · мелкой пыли ${nf(s.v.pm25.v,1)} мкг/м³ · OpenAQ`});
+  if(!KGwet)for(const s of KG)pts.push({la:s.la,lo:s.lo,aqi:aqiPM(s.pm25),kind:'kg',name:s.nm,text:`Индекс ${aqiPM(s.pm25)} · мелкой пыли ${nf(s.pm25,1)} мкг/м³ · пост Кыргызгидромета, данные справочные`});
   if(iq)pts.push({la:42.8276,lo:74.5838,aqi:iq.aqi,kind:'city',name:'IQAir: индекс по городу',text:`Индекс ${iq.aqi}`});
   buildMap(pts,QQ,D.osm,DIST)});
  // тренды
@@ -700,7 +727,7 @@ function render(D,live){
  if(X.t)st+=extAge>1.5?` Внимание: данные приборов не обновлялись с ${fmtUTC(X.t)}, поэтому старые показания не используются.`:` Данные приборов — на ${fmtUTC(X.t,{hour:'2-digit',minute:'2-digit'})}.`;
  if(fail.length)st+=` Не ответили: ${fail.map(k=>NAMES[k]).join(', ')}; проверим снова через 10 минут.`;
  $('stat').textContent=st;
- $('foot').textContent='Пока страница открыта, она обновляется каждые 10 минут. Показания дворовых датчиков собираются каждые 5 минут, данные IQAir — раз в 30 минут. Если основной сборщик данных не отвечает, страница берёт запасную копию.';
+ $('foot').textContent='Пока страница открыта, она обновляется каждые 10 минут. Показания дворовых датчиков собираются каждые 10 минут, данные IQAir и постов Кыргызгидромета — раз в 30 минут. Если основной сборщик данных не отвечает, страница берёт запасную копию.';
 }
 
 const EMPTY={fc:{current:{},hourly:{time:[]},daily:{time:[]}},aq:{current:{},hourly:{time:[],pm2_5:[]}},cities:[],ext:null,osm:null,prof:null,mdl:null,usgs:[],emsc:[],sc:[],fl:{time:[],river_discharge:[]}};

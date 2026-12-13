@@ -125,6 +125,28 @@ def openaq():
     return out
 
 
+def kgm():
+    """Кыргызгидромет: индикативные посты (автоматические датчики) с открытой страницы meteo.kg/ru/air-quality.
+    Время в файле местное (UTC+6). Берём только PM2.5 и только посты, которые выходили на связь за последние 3 часа:
+    поле aqi не соответствует PM2.5 даже по шкале самого Кыргызгидромета, а PM10 почти равен PM2.5."""
+    d = get("https://www.meteo.kg/ru/air-quality-data.json")
+    now = datetime.now(timezone.utc)
+    out = []
+    for x in d:
+        try:
+            v = float(x.get("pm25"))
+            t = datetime.strptime(x["measurementDate"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone(timedelta(hours=6)))
+            la, lo = float(x["lat"]), float(x["long"])
+        except (TypeError, ValueError, KeyError):
+            continue
+        age = (now - t).total_seconds()
+        if 0 <= v < 1000 and la and lo and -3600 < age < 3 * 3600:
+            out.append({"id": x.get("id"), "name": re.sub(r"\s+", " ", str(x.get("name") or "")).strip(), "la": la, "lo": lo,
+                        "pm25": round(v, 1), "ts": t.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")})
+    print(f"[kyrgyzhydromet] постов в файле: {len(d)}, живых: {len(out)}", file=sys.stderr)
+    return out
+
+
 def safecast():
     since = (date.today() - timedelta(days=730)).isoformat()
     d = get(f"https://api.safecast.org/measurements.json?distance=30000&latitude={LAT}&longitude={LON}&captured_after={since}&per_page=50")
@@ -215,7 +237,7 @@ IQH = safe("iqair_hist", lambda: iqair_hist(IQ)) or []
 _day = [v for k, v in IQH if (datetime.now(timezone.utc) - datetime.fromisoformat(k.replace("Z", "+00:00"))).total_seconds() < 24 * 3600]
 data = {"t": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "sensors": safe("sensors", sensors), "iqair": IQ, "iqair_hist": IQH,
-        "iqair_24h": {"pm": round(statistics.mean(pm_aqi(v) for v in _day), 1), "n": len(_day)} if len(_day) >= 12 else None, "waqi": safe("waqi", waqi), "waqi_cities": safe("waqi_cities", waqi_cities), "openaq": safe("openaq", openaq),
+        "iqair_24h": {"pm": round(statistics.mean(pm_aqi(v) for v in _day), 1), "n": len(_day)} if len(_day) >= 12 else None, "waqi": safe("waqi", waqi), "waqi_cities": safe("waqi_cities", waqi_cities), "openaq": safe("openaq", openaq), "kgm": safe("kyrgyzhydromet", kgm),
         "safecast": safe("safecast", safecast), "winters": safe("winters", winters)}
 data["errors"] = ERRORS
 with open(OUT, "w", encoding="utf-8") as f:

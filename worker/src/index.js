@@ -1,6 +1,6 @@
 // Сборщик данных портала «Экология Бишкека» на Cloudflare Workers.
 // Каждые 10 минут: снимает показания дворовых датчиков и копит их сутки, чтобы считать средние за час и за сутки.
-// Каждые 30 минут: IQAir и WAQI. Сравнение городов обновляется по два города за запуск (лимит подзапросов).
+// Каждые 30 минут: IQAir, WAQI и посты Кыргызгидромета. Сравнение городов обновляется по два города за запуск (лимит подзапросов).
 // Раз в сутки: история зим (CAMS) и Safecast. Всё, включая журнал прогноза, хранится одним ключом в KV
 // (одна запись за запуск, около 150 в сутки), отдаётся по адресу /data.json.
 // Ключи API — секреты Worker (IQAIR_KEY, WAQI_TOKEN), в коде их нет.
@@ -220,6 +220,31 @@ function logForecast(st, log, fc, now) {
   return { acc, done };
 }
 
+// ---------- Кыргызгидромет: индикативные посты (автоматические датчики) ----------
+// Открытый файл, который загружает страница meteo.kg/ru/air-quality. Время в нём местное (UTC+6), без пояса.
+// Берём только PM2.5: поле aqi не соответствует PM2.5 даже по шкале самого Кыргызгидромета, а PM10 почти равен PM2.5.
+// Посты, которые молчат больше 3 часов (в файле есть и такие, что молчат с января), не берём.
+async function kgm(now) {
+  const d = await getJSON('https://www.meteo.kg/ru/air-quality-data.json');
+  if (!Array.isArray(d)) throw new Error('Кыргызгидромет: неожиданный формат');
+  return d.map(x => ({ id: x.id, name: String(x.name || '').replace(/\s+/g, ' ').trim(), la: +x.lat, lo: +x.long,
+    pm25: x.pm25 === '' || x.pm25 == null ? NaN : parseFloat(x.pm25), t: Date.parse(String(x.measurementDate).replace(' ', 'T') + '+06:00') }))
+    .filter(x => x.pm25 >= 0 && x.pm25 < 1000 && x.la && x.lo && now - x.t < 3 * HOUR && x.t - now < HOUR)
+    .map(x => ({ id: x.id, name: x.name, la: x.la, lo: x.lo, pm25: r1(x.pm25), ts: new Date(x.t).toISOString() }));
+}
+
+// Почасовой журнал сравнения: середина по постам Кыргызгидромета, по дворовым датчикам и PM2.5 по индексу IQAir.
+// Нужен, чтобы через неделю-другую понять, насколько посты расходятся с другими приборами. Хранится 30 дней.
+function kgCompare(st, sens, now) {
+  const H = Math.floor(now / HOUR) * HOUR, k = (st.slow?.kgm || []).filter(x => now - Date.parse(x.ts) < 3 * HOUR);
+  st.kgcmp ||= [];
+  if (!k.length || st.kgcmp.some(x => x[0] === H)) return;
+  const sm = median((sens || []).filter(x => x.hum == null || x.hum <= 85).map(x => x.pm25).filter(x => x != null));
+  const iq = st.slow?.iqair && now - Date.parse(st.slow.iqair.ts) < 3 * HOUR ? r1(pmAqi(st.slow.iqair.aqi)) : null;
+  st.kgcmp.push([H, r1(median(k.map(x => x.pm25))), k.length, sm == null ? null : r1(sm), iq]);
+  st.kgcmp = st.kgcmp.filter(x => now - x[0] < 30 * 24 * HOUR);
+}
+
 // ---------- раз в сутки ----------
 async function winters() {
   const today = new Date(), y0 = today.getUTCMonth() >= 8 ? today.getUTCFullYear() : today.getUTCFullYear() - 1, res = [];
@@ -247,8 +272,8 @@ async function tick(env) {
   await safe('sensors', () => sampleSensors(st, now));
   const full = !st.slow || now - (st.slow.t || 0) > 25 * 6e4; // раз в ~30 минут
   if (full) {
-    const [iq, wq] = await Promise.all([safe('iqair', () => iqair(env)), safe('waqi', () => waqi(env))]);
-    st.slow = { t: now, iqair: iq ?? st.slow?.iqair ?? null, waqi: wq ?? st.slow?.waqi ?? null, iqair_ok: iq !== undefined };
+    const [iq, wq, kg] = await Promise.all([safe('iqair', () => iqair(env)), safe('waqi', () => waqi(env)), safe('kyrgyzhydromet', () => kgm(now))]);
+    st.slow = { t: now, iqair: iq ?? st.slow?.iqair ?? null, waqi: wq ?? st.slow?.waqi ?? null, iqair_ok: iq !== undefined, kgm: kg ?? st.slow?.kgm ?? null };
     if (iq && iq.ts) { // почасовая история IQAir за сутки, без повторов одного и того же часа
       const t = Date.parse(iq.ts);
       st.iqh = (st.iqh || []).filter(x => x[0] !== t && now - x[0] < 25 * 36e5);
@@ -268,6 +293,7 @@ async function tick(env) {
   // устаревшие города (старше 3 часов) не показываем
   const cities = Object.fromEntries(Object.entries(st.cities || {}).map(([k, v]) => [k, now - v.t < 3 * 36e5 ? v : { aqi: null, n: 0, station: '' }]));
   const sens = sensorAverages(st, now);
+  await safe('kyrgyzhydromet compare', () => kgCompare(st, sens, now));
   const fc = (await safe('forecast', () => forecast(st, sens, now))) ?? null;
   // Журнал прогноза хранится внутри state: одна запись в KV за запуск вместо двух (на бесплатном тарифе 1000 записей в сутки).
   // Старый отдельный ключ fclog читается один раз, чтобы перенести накопленный журнал.
@@ -276,7 +302,7 @@ async function tick(env) {
   if (fc) fc.acc = ev.acc;
   st.data = { t: new Date(now).toISOString().slice(0, 19) + '+00:00', src: 'cloudflare', sensors: sens.length ? sens : null,
     iqair: st.slow?.iqair ?? null, iqair_24h: iqair24(st, now), waqi: st.slow?.waqi ?? null, waqi_cities: Object.keys(cities).length ? cities : null,
-    fc_hourly: fc, openaq: [], safecast: st.daily?.safecast ?? null, winters: st.daily?.winters ?? null, errors: [...errors] };
+    fc_hourly: fc, openaq: [], kgm: (st.slow?.kgm || []).filter(x => now - Date.parse(x.ts) < 3 * HOUR), safecast: st.daily?.safecast ?? null, winters: st.daily?.winters ?? null, errors: [...errors] };
   await env.KV.put('state', JSON.stringify(st));
 }
 
@@ -298,6 +324,11 @@ export default {
       const st = (await env.KV.get('state', 'json')) || {};
       const log = st.fclog || (await env.KV.get('fclog', 'json')) || {};
       const rows = (log.e || []).map(e => ({ t: new Date(e.t).toISOString().slice(0, 13) + ':00Z', lead: e.l, pm: e.pm, lo: e.lo, hi: e.hi, fact: log.act?.[e.t] ?? null }));
+      return new Response(JSON.stringify({ rows }), { headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
+    }
+    if (url.pathname === '/kg_compare.json') { // посты Кыргызгидромета против дворовых датчиков и IQAir, по часам
+      const st = (await env.KV.get('state', 'json')) || {};
+      const rows = (st.kgcmp || []).map(([t, kg, n, sens, iq]) => ({ t: new Date(t).toISOString().slice(0, 13) + ':00Z', kg, n, sens, iq }));
       return new Response(JSON.stringify({ rows }), { headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
     }
     if (url.pathname === '/data.json') {
