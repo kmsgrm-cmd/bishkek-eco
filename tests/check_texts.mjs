@@ -33,6 +33,8 @@ for (const hour of args.includes('--quick') ? [0, 7, 9, 13, 15, 17, 19, 23] : HO
 }
 // посты Кыргызгидромета: остались только они; туман (влажность выше 85%) — их показания не учитываются; постов нет вовсе
 for (const hour of [1, 9, 15, 21]) cases.push({ hour, aqi: 130, sensors: false, iq: null }, { hour, aqi: 180, rh: 92 }, { hour, aqi: 130, kg: false });
+// посты завышают втрое и сверены; посты ещё не сверены; посты занижают
+for (const hour of [3, 12, 18]) cases.push({ hour, aqi: 130, kgk: 3.3 }, { hour, aqi: 80, kgk: null }, { hour, aqi: 180, kgk: 0.6 });
 // вёрстка на телефоне шириной 360 px — при длинных и коротких числах
 cases.push({ hour: 15, aqi: 350, layout: true, iq: 95 }, { hour: 9, aqi: 30, layout: true }, { hour: 21, aqi: 180, layout: true, fch: 'wait', iq24: false });
 // всё отказало

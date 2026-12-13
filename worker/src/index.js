@@ -146,6 +146,10 @@ function shape(prof) {
 
 // фактическое значение за час [t, t+1ч): как главная цифра — медиана IQAir и медианы исправных датчиков
 function actual(st, t) {
+  const p = actualParts(st, t), src = [p.sens, p.iq].filter(x => x != null);
+  return src.length ? r1(median(src)) : null;
+}
+function actualParts(st, t) {
   const fi = st.fcin || {}, bad = fi.site?.bad || {}, rh = fi.rh?.v?.[t], vals = [];
   for (const [id, b] of Object.entries(st.buf || {})) {
     if (bad[id] != null) continue;
@@ -154,10 +158,8 @@ function actual(st, t) {
     if (hum != null && hum > 85) continue;
     vals.push(mean(x.map(z => z[1]).filter(z => z != null)));
   }
-  const src = [];
-  if (vals.length) src.push(median(vals));
-  const iq = (st.iqh || []).find(z => z[0] === t); if (iq) src.push(pmAqi(iq[1]));
-  return src.length ? r1(median(src)) : null;
+  const iq = (st.iqh || []).find(z => z[0] === t);
+  return { sens: vals.length ? median(vals) : null, iq: iq ? pmAqi(iq[1]) : null };
 }
 
 function forecast(st, sens, now) {
@@ -233,16 +235,38 @@ async function kgm(now) {
     .map(x => ({ id: x.id, name: x.name, la: x.la, lo: x.lo, pm25: r1(x.pm25), ts: new Date(x.t).toISOString() }));
 }
 
-// Почасовой журнал сравнения: середина по постам Кыргызгидромета, по дворовым датчикам и PM2.5 по индексу IQAir.
-// Нужен, чтобы через неделю-другую понять, насколько посты расходятся с другими приборами. Хранится 30 дней.
-function kgCompare(st, sens, now) {
-  const H = Math.floor(now / HOUR) * HOUR, k = (st.slow?.kgm || []).filter(x => now - Date.parse(x.ts) < 3 * HOUR);
+// Сверка постов с другими приборами. Посты присылают по одному замеру в час (около :59), поэтому для каждого часа
+// запоминаем середину по постам, а когда час закончился, сравниваем её с «фактом» за тот же час — так же, как считается
+// главная цифра: середина между IQAir и исправными дворовыми датчиками, без часов с туманом. Журнал хранится 30 дней.
+// Строка журнала: [час, посты, число постов, факт, влажность в городе, дворовые датчики, IQAir].
+function kgCompare(st, now) {
+  const k = (st.slow?.kgm || []).filter(x => now - Date.parse(x.ts) < 3 * HOUR);
+  st.kgh ||= {};
+  if (k.length) { const t = Math.floor(Math.max(...k.map(x => Date.parse(x.ts))) / HOUR) * HOUR; st.kgh[t] = [r1(median(k.map(x => x.pm25))), k.length]; }
+  if (st.kgcmp?.length && st.kgcmp[0].length < 7) st.kgcmp = []; // старый формат первых часов
   st.kgcmp ||= [];
-  if (!k.length || st.kgcmp.some(x => x[0] === H)) return;
-  const sm = median((sens || []).filter(x => x.hum == null || x.hum <= 85).map(x => x.pm25).filter(x => x != null));
-  const iq = st.slow?.iqair && now - Date.parse(st.slow.iqair.ts) < 3 * HOUR ? r1(pmAqi(st.slow.iqair.aqi)) : null;
-  st.kgcmp.push([H, r1(median(k.map(x => x.pm25))), k.length, sm == null ? null : r1(sm), iq]);
-  st.kgcmp = st.kgcmp.filter(x => now - x[0] < 30 * 24 * HOUR);
+  for (const ts of Object.keys(st.kgh)) {
+    const t = +ts;
+    if (t + HOUR > now - 5 * 6e4) continue; // час ещё не закончился
+    if (!st.kgcmp.some(x => x[0] === t)) {
+      const p = actualParts(st, t), src = [p.sens, p.iq].filter(x => x != null), ref = src.length ? r1(median(src)) : null;
+      if (ref != null || now - t > 3 * HOUR) st.kgcmp.push([t, st.kgh[t][0], st.kgh[t][1], ref, st.fcin?.rh?.v?.[t] ?? null, p.sens == null ? null : r1(p.sens), p.iq == null ? null : r1(p.iq)]);
+      else continue;
+    }
+    delete st.kgh[t];
+  }
+  st.kgcmp = st.kgcmp.filter(x => now - x[0] < 30 * 24 * HOUR).sort((a, b) => a[0] - b[0]);
+}
+
+// Во сколько раз посты показывают больше (или меньше) других приборов: середина отношений за последние 7 дней.
+// Берутся только часы без тумана (влажность до 85%) и не почти чистые (от 5 мкг/м³ у обоих: при чистом воздухе отношение
+// случайно скачет). Нужно не меньше 3 часов. Если отношение вышло за пределы от 1/4 до 4, посты считаются ненадёжными.
+function kgCoef(st, now) {
+  const r = (st.kgcmp || []).filter(x => now - x[0] < 7 * 24 * HOUR && x[3] != null && x[3] >= 5 && x[1] >= 5 && (x[4] == null || x[4] <= 85));
+  if (r.length < 3) return { k: null, n: r.length, why: 'мало часов для сверки' };
+  const k = median(r.map(x => x[1] / x[3]));
+  if (!(k >= 0.25 && k <= 4)) return { k: null, n: r.length, raw: Math.round(k * 100) / 100, why: 'посты слишком сильно расходятся с другими приборами' };
+  return { k: Math.round(k * 100) / 100, n: r.length, from: new Date(r[0][0]).toISOString().slice(0, 13) + ':00Z' };
 }
 
 // ---------- раз в сутки ----------
@@ -293,7 +317,7 @@ async function tick(env) {
   // устаревшие города (старше 3 часов) не показываем
   const cities = Object.fromEntries(Object.entries(st.cities || {}).map(([k, v]) => [k, now - v.t < 3 * 36e5 ? v : { aqi: null, n: 0, station: '' }]));
   const sens = sensorAverages(st, now);
-  await safe('kyrgyzhydromet compare', () => kgCompare(st, sens, now));
+  await safe('kyrgyzhydromet compare', () => kgCompare(st, now));
   const fc = (await safe('forecast', () => forecast(st, sens, now))) ?? null;
   // Журнал прогноза хранится внутри state: одна запись в KV за запуск вместо двух (на бесплатном тарифе 1000 записей в сутки).
   // Старый отдельный ключ fclog читается один раз, чтобы перенести накопленный журнал.
@@ -302,7 +326,7 @@ async function tick(env) {
   if (fc) fc.acc = ev.acc;
   st.data = { t: new Date(now).toISOString().slice(0, 19) + '+00:00', src: 'cloudflare', sensors: sens.length ? sens : null,
     iqair: st.slow?.iqair ?? null, iqair_24h: iqair24(st, now), waqi: st.slow?.waqi ?? null, waqi_cities: Object.keys(cities).length ? cities : null,
-    fc_hourly: fc, openaq: [], kgm: (st.slow?.kgm || []).filter(x => now - Date.parse(x.ts) < 3 * HOUR), safecast: st.daily?.safecast ?? null, winters: st.daily?.winters ?? null, errors: [...errors] };
+    fc_hourly: fc, openaq: [], kgm: (st.slow?.kgm || []).filter(x => now - Date.parse(x.ts) < 3 * HOUR), kgk: kgCoef(st, now), safecast: st.daily?.safecast ?? null, winters: st.daily?.winters ?? null, errors: [...errors] };
   await env.KV.put('state', JSON.stringify(st));
 }
 
@@ -328,8 +352,8 @@ export default {
     }
     if (url.pathname === '/kg_compare.json') { // посты Кыргызгидромета против дворовых датчиков и IQAir, по часам
       const st = (await env.KV.get('state', 'json')) || {};
-      const rows = (st.kgcmp || []).map(([t, kg, n, sens, iq]) => ({ t: new Date(t).toISOString().slice(0, 13) + ':00Z', kg, n, sens, iq }));
-      return new Response(JSON.stringify({ rows }), { headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
+      const rows = (st.kgcmp || []).map(([t, kg, n, ref, rh, sens, iq]) => ({ t: new Date(t).toISOString().slice(0, 13) + ':00Z', kg, n, ref, rh, sens, iq, ratio: ref > 0 ? Math.round(kg / ref * 100) / 100 : null }));
+      return new Response(JSON.stringify({ coef: kgCoef(st, Date.now()), rows }), { headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
     }
     if (url.pathname === '/data.json') {
       const cache = caches.default, key = new Request(url.origin + '/data.json');

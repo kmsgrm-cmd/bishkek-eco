@@ -27,7 +27,7 @@ export const DATE = '2026-12-15';
  * o.iq — индекс IQAir (по умолчанию как у датчиков; null — IQAir молчит);
  * o.sensors — false: датчиков нет; o.fch — 'ok' | 'none' | 'wait' | 'stale' (почасовой прогноз сборщика);
  * o.ext — false: сборщик не ответил вовсе; o.iq24 — false: суточного IQAir ещё нет; o.weather — 'calm' | 'windy';
- * o.cams — множитель занижения CAMS (по умолчанию 3); o.kg — false: постов Кыргызгидромета нет; o.rh — влажность в городе, %.
+ * o.cams — множитель занижения CAMS (по умолчанию 3); o.kg — false: постов Кыргызгидромета нет; o.kgk — во сколько раз посты завышают (null — ещё не сверены); o.rh — влажность в городе, %.
  */
 export function scenario(o) {
   const hour = o.hour, minute = o.minute ?? 37;
@@ -85,14 +85,17 @@ export function scenario(o) {
     ['ж/м. Ынтымак, ул. Боз-Болток/ ул. Орто', 42.813876, 74.571395, 1], ['ж/м. Кок-Жар, ул. Кок-Жар/ ул. Конорчок, 48', 42.845432, 74.637456, 1],
     ['ул. Киевская, 63 (Министерство экономики)', 42.874614, 74.608614, 1.05], ['ул. Аула/ул. Элебесова (ПНЗ-7)', 42.930549, 74.61403, 1.15]];
   const kgOn = o.kg !== false && (o.iq === undefined || o.iq === null);
-  const kgm = kgOn ? KG_POSTS.map(([name, la, lo, f], i) => ({ id: 300 + i, name, la, lo, pm25: r1(pmSens * f), ts: new Date(now - 25 * 60e3).toISOString() })) : [];
+  // o.kgk — во сколько раз посты завышают (по умолчанию 1); null — посты ещё не сверены (мало часов)
+  const kgK = o.kgk === undefined ? 1 : o.kgk;
+  const kgm = kgOn ? KG_POSTS.map(([name, la, lo, f], i) => ({ id: 300 + i, name, la, lo, pm25: r1(pmSens * f * (kgK ?? 3)), ts: new Date(now - 25 * 60e3).toISOString() })) : [];
+  const kgk = kgOn ? (kgK == null ? { k: null, n: 1, why: 'мало часов для сверки' } : { k: kgK, n: 30, from: new Date(now - 2 * DAY).toISOString().slice(0, 13) + ':00Z' }) : null;
   const ext = o.ext === false ? null : {
     t: new Date(now - 3 * 60e3).toISOString().slice(0, 19) + '+00:00', src: 'cloudflare',
     sensors: sens.length ? sens : null,
     iqair: iqAqi == null ? null : { aqi: iqAqi, ts: iqTs, stations: ['Swiss Embassy in Bishkek'] },
     iqair_24h: iqAqi == null || o.iq24 === false ? null : { pm: r1(iqPm24), n: 22 },
     waqi: [], waqi_cities: { almaty: { aqi: 120, n: 3, station: 'Алматы, Жандосова' } },
-    fc_hourly: fch, openaq: [], kgm, safecast: [], winters: [
+    fc_hourly: fch, openaq: [], kgm, kgk, safecast: [], winters: [
       { label: '2024/25', daily: [...Array(90)].map((_, i) => 30 + (i % 7) * 3) },
       { label: '2025/26', daily: [...Array(90)].map((_, i) => 28 + (i % 5) * 4) },
       { label: '2026/27', daily: [...Array(15)].map((_, i) => 32 + (i % 4) * 5) }],
