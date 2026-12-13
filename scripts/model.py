@@ -181,6 +181,10 @@ def city_series(hist):
         worst = max(out_, key=lambda k: abs(math.log(out_[k])))
         bad.add(worst); bad_r[worst] = round(out_[worst], 2)
     print("неисправные датчики:", bad_r, file=sys.stderr)
+    # отношение к соседям у остальных датчиков: страница помечает тех, кто устойчиво вдвое и больше выше или ниже соседей
+    # (это может быть и грязный или чистый двор, и неточный датчик)
+    ok_r = {sid: round(m, 2) for sid, m in cand.items() if sid not in bad}
+    print("отношение к соседям:", ok_r, file=sys.stderr)
     out = {}
     for d, r in hist.items():
         if not isinstance(r, dict) or "s" not in r or "lblh" not in r:
@@ -188,7 +192,7 @@ def city_series(hist):
         v = [x for k, x in r["s"].items() if k not in bad]
         if len(v) >= 2:
             out[d] = {**{k: x for k, x in r.items() if k != "s"}, "pm": round(statistics.median(v), 1), "n": len(v)}
-    return out, bad_r
+    return out, bad_r, ok_r
 
 
 # ---------- погода и CAMS ----------
@@ -329,7 +333,7 @@ def main():
     hist["_rev"] = REV
     json.dump(hist, open(HIST, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 
-    series, bad = city_series(hist)
+    series, bad, ratios = city_series(hist)
     days = sorted(series)
     rows = [dict(series[d], d=d) for d in days]
     print(f"дней с полными данными: {len(rows)}", file=sys.stderr)
@@ -355,7 +359,7 @@ def main():
         err_m.append(abs(am - a)); err_b.append(abs(ab - a))
         hit_m += cat(am) == cat(a); hit_b += cat(ab) == cat(a); n += 1
     model = fit(rows_y) if len(rows_y) >= 20 else None
-    out = {"date": today.isoformat(), "days": len(rows_y), "bad_sensors": bad, "period": [days[0], days[-1]] if days else None, "model": model}
+    out = {"date": today.isoformat(), "days": len(rows_y), "bad_sensors": bad, "sensor_ratio": ratios, "period": [days[0], days[-1]] if days else None, "model": model}
     # Поправка «измерения / модель» за последние сутки с данными (медиана по трём последним дням за неделю):
     # страница берёт её для прогноза на три дня, пока в живых данных нет суточных средних.
     # Здесь влажные часы уже отброшены и неисправные датчики исключены, так что это надёжнее, чем один текущий час.
