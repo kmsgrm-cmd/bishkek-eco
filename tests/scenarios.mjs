@@ -94,7 +94,7 @@ export function scenario(o) {
     sensors: sens.length ? sens : null,
     iqair: iqAqi == null ? null : { aqi: iqAqi, ts: iqTs, stations: ['Swiss Embassy in Bishkek'] },
     iqair_24h: iqAqi == null || o.iq24 === false ? null : { pm: r1(iqPm24), n: 22 },
-    waqi: [], waqi_cities: { almaty: { aqi: 120, n: 3, station: 'Алматы, Жандосова' } },
+    waqi: [], waqi_cities: { almaty: { aqi: 120, n: 3, station: 'Zhandosov, Almaty, Kazakhstan (Жандосова); Al-Farabi, Almaty, Kazakhstan; Tole Bi, Almaty, Kazakhstan' } },
     fc_hourly: fch, openaq: o.oaq ? [{ id: 6552561, name: '1000 Melochey Bishkek', prov: 'AirGradient', la: 42.87786, lo: 74.62213, v: { pm25: { v: r1(pmSens * 1.6), u: 'µg/m³', ts: new Date(now - 30 * 60e3).toISOString() } } }] : [], kgm, kgk, safecast: [], winters: [
       { label: '2024/25', daily: [...Array(90)].map((_, i) => 30 + (i % 7) * 3) },
       { label: '2025/26', daily: [...Array(90)].map((_, i) => 28 + (i % 5) * 4) },
