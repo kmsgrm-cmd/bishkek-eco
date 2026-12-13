@@ -38,14 +38,15 @@ nav.top-nav a:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
 nav.top-nav{position:sticky;top:0;z-index:1000}
 nav.top-nav a[aria-current="page"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tabhide{display:none!important}
-.spread{font-size:17px;font-weight:600;margin:10px 0 4px}
+.spread{font-size:17px;font-weight:600;margin:10px 0 4px}.spread .cav{display:block;font-size:13px;font-weight:400;color:var(--mute);margin-top:2px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}.chips:empty{display:none}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-size:14px;line-height:1.3}
 .chip b{font-weight:700}.chip i{width:10px;height:10px;border-radius:50%;flex:none}
 .sumAdv{list-style:none;padding:0;margin:10px 0 8px;display:grid;gap:6px}.sumAdv li{line-height:1.4}.sumAdv b{font-weight:600}
+.fccat{font-size:14px;margin:0 0 4px}.fccat:empty{display:none}
 .mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 8px}
 .mini .card{padding:10px}.mini span{display:block;font-size:13px;color:var(--mute)}.mini .card b{font:700 clamp(17px,5.6vw,26px)/1.2 Unbounded,sans-serif;white-space:nowrap}
-.more{font-size:15px}
+.more{font-size:15px}.hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px}
 #summary{padding-top:8px}
 .hl{display:flex;align-items:center;gap:clamp(12px,2.5vw,28px);margin-top:6px}.hl h1{flex:1;font-size:clamp(22px,3vw,36px)}
 .cat:empty{display:none}
@@ -101,7 +102,7 @@ html{scroll-padding-top:60px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
 @media(max-width:820px){.pano{display:none}.hero{padding-top:14px;padding-bottom:8px}.sumtwo{gap:12px;margin-top:0}
  .top{flex-wrap:nowrap;margin-bottom:6px}.status{font-size:12px;flex-wrap:nowrap}#refresh{flex:none;padding:6px 12px;font-size:13px}
- .hl h1{font-size:22px}.hl .big{font-size:60px}.spread{font-size:16px;margin-top:6px}
+ .hl h1{font:700 22px/1.15 "Golos Text",sans-serif}.hl .big{font-size:60px}.spread{font-size:16px;margin-top:6px}.chips{gap:5px}.chip{font-size:13px;padding:3px 8px;gap:5px}
  #summary h2{font-size:19px}.sumAdv{font-size:15px;margin:6px 0}.mini{margin:6px 0}}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .6s ease}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
@@ -125,8 +126,8 @@ html{scroll-padding-top:60px}
 </div></header>
 <section class="band" id="summary" data-tab="summary"><div class="wrap">
   <div class="two sumtwo">
-    <div><h2>Главное на сегодня</h2><ul class="sumAdv" id="sumAdv"></ul><a class="more" href="#advice">Все советы</a></div>
-    <div><h2>Прогноз на три дня</h2><div class="mini" id="sumFc"></div><p class="note" id="sumFcAcc"></p><a class="more" href="#forecast">Подробный прогноз</a></div>
+    <div><div class="hd"><h2>Главное на сегодня</h2><a class="more" href="#advice">Все советы</a></div><ul class="sumAdv" id="sumAdv"></ul></div>
+    <div><div class="hd"><h2>Прогноз на три дня</h2><a class="more" href="#forecast">Подробнее</a></div><div class="mini" id="sumFc"></div><p class="fccat" id="sumFcCat"></p><p class="note" id="sumFcAcc"></p></div>
   </div>
 </div></section>
 
@@ -528,15 +529,16 @@ function render(D,live){
  const DIST=((D.osm&&D.osm.districts)||[]).map(d=>{const S=ok.filter(r=>d.rings.some(g=>inRing(r.la,r.lo,g)));for(const r of S)r.dist=d.name;
   const K=KGall.filter(r=>d.rings.some(g=>inRing(r.la,r.lo,g)));for(const r of K)r.dist=d.name;const Kok=K.filter(r=>KG.includes(r));const m=median([...S.map(r=>r.v.P2),...Kok.map(r=>r.adj)]);return{...d,short:d.name.replace(' район',''),n:S.length+Kok.length,ns:S.length,nk:Kok.length,nkAll:K.length,edge:S.length&&!Kok.length&&S.every(r=>r.edge)?S:null,a:m==null?null:aqiPM(m)}}).sort((a,b)=>a.short.localeCompare(b.short,'ru'));
  section('summary',()=>{const VV=[...ok.map(r=>({a:aqiPM(r.v.P2),e:r.edge})),...KGcity.map(s=>({a:aqiPM(s.adj)}))].filter(x=>x.a!=null);if(iq)VV.push({a:iq.aqi});const V=VV.map(x=>x.a);
-  const one=!NOMEAS&&MS.length===1?` Сейчас цифра только по одному источнику (${MS[0].n.replace(/ \(\d+\)$/,'').replace(', весь город','').replace(/^[А-ЯЁ]/,c=>c.toLowerCase())}): перепроверить её другими приборами нельзя.`:'';
+  const one=!NOMEAS&&MS.length===1?` Сейчас цифра только по одному источнику (${MS[0].n.replace(/ \(\d+\)$/,'').replace(', весь город','').replace(/^[А-ЯЁ]/,c=>c.toLowerCase())}): сверить её не с чем.`:'';
   const vMin=Math.min(...V),vMax=Math.max(...V),eMax=VV.some(x=>x.a===vMax&&x.e>=2)&&!VV.some(x=>x.a===vMax&&!x.e),eMin=VV.some(x=>x.a===vMin&&x.e&&x.e<=.5)&&!VV.some(x=>x.a===vMin&&!x.e);
-  const eNote=eMax&&eMin?` Оба крайних значения — у датчиков, которые обычно расходятся с соседними, поэтому они могут быть неточными.`:eMax||eMin?` Значение ${eMax?vMax:vMin} — у датчика, который обычно расходится с соседними, поэтому оно может быть неточным.`:'';
-  $('spread').textContent=((!NOMEAS&&V.length>=2?`В разных частях города — от ${vMin} до ${vMax}.${eNote}`:'')+one).trim();
+  const eNote=eMax&&eMin?` Оба крайних значения могут быть неточными: их дают датчики, которые обычно расходятся с соседними.`:eMax||eMin?` Значение ${eMax?vMax:vMin} может быть неточным: его даёт датчик, который обычно расходится с соседними.`:'';
+  const spMain=!NOMEAS&&V.length>=2?`В разных частях города — от ${vMin} до ${vMax}.`:'',spCav=(eNote+one).trim();
+  $('spread').innerHTML=spMain?esc(spMain)+(spCav?` <span class="cav">${esc(spCav)}</span>`:''):esc(spCav);
   const ED=NOMEAS?[]:DIST.filter(d=>d.a!=null&&d.edge);
   $('distNote').textContent=ED.map(d=>{const n=d.edge.length,hiE=d.edge.every(r=>r.edge>=1),loE=d.edge.every(r=>r.edge<1);
    return n===1?`${d.short} — только по одному датчику, который ${d.edge[0].edgeTxt}. Цифра района может быть ${hiE?'завышена':'занижена'}.`
     :`${d.short} — только по ${n} ${plural(n,'датчику','датчикам','датчикам')}, которые обычно ${hiE?'показывают больше':loE?'показывают меньше':'расходятся с'} соседних датчиков: это может быть и особенность места, и неточность датчиков.${hiE||loE?` Цифра района может быть ${hiE?'завышена':'занижена'}.`:''}`}).join(' ');
-  $('distChips').innerHTML=!NOMEAS&&DIST.some(d=>d.a!=null)?'<span class="chip" style="border:0;background:none;padding-inline:0">По районам:</span>'+DIST.map(d=>d.a==null?`<span class="chip" title="${d.nkAll?'Исправных дворовых датчиков здесь нет, а посты Кыргызгидромета сейчас не учитываются: почему — на вкладке «Воздух и карта»':'В этом районе сейчас нет исправных датчиков и постов'}">${esc(d.short)}: ${d.nkAll?'нет проверенных данных':'нет датчиков'}</span>`:`<span class="chip" title="${esc(distWhat(d)+(d.edge?'. Датчик '+d.edge[0].edgeTxt:''))}"><i style="background:${cat(d.a)[2]}"></i>${esc(d.short)} <b>${d.a}</b></span>`).join(''):''});
+  $('distChips').innerHTML=!NOMEAS&&DIST.some(d=>d.a!=null)?'<span class="chip" style="border:0;background:none;padding-inline:0">Районы:</span>'+DIST.map(d=>d.a==null?`<span class="chip" title="${d.nkAll?'Исправных дворовых датчиков здесь нет, а посты Кыргызгидромета сейчас не учитываются: почему — на вкладке «Воздух и карта»':'В этом районе сейчас нет исправных датчиков и постов'}">${esc(d.short)}: ${d.nkAll?'нет проверенных данных':'нет датчиков'}</span>`:`<span class="chip" title="${esc(distWhat(d)+(d.edge?'. Датчик '+d.edge[0].edgeTxt:''))}"><i style="background:${cat(d.a)[2]}"></i>${esc(d.short)} <b>${d.a}</b></span>`).join(''):''});
  section('air',()=>{
   if(NOMEAS){$('bigAqi').textContent='—';$('bigAqi').style.color='';$('headline').textContent='Нет свежих измерений воздуха';$('bigCat').textContent=pm.length&&pm.every(r=>r.why)?'Все дворовые датчики сейчас неисправны или ошибаются из-за тумана, а IQAir не присылает свежих данных.':'Приборы не присылают данных больше трёх часов.';
    $('bigCat').textContent+=` Старые показания мы не используем. ${aq.us_aqi!=null?`Компьютерный расчёт даёт ${aq.us_aqi}, но он обычно занижает смог. `:''}Страница проверит данные снова через 10 минут.`;$('bigSub').textContent='';pano(aq.us_aqi||0)}
@@ -683,13 +685,16 @@ function render(D,live){
    const pm=pmv.reduce((a,b)=>a+b,0)/pmv.length,a=aqiPM(pm);
    let s=low/Math.max(1,bl.length)*2+(wind==null?0:wind<1.5?1:wind<3?.5:0)-(prec>=2?.5:0);const r=RISK[Math.max(0,Math.min(3,Math.floor(s)))];
    const wd=new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{weekday:'long'}),name=i===0?'Сегодня до конца дня':i===1?'Завтра':wd[0].toUpperCase()+wd.slice(1);
-   const mini=(`<div class="card"><span>${esc(i===0?'Сегодня':name)}</span><b style="color:${cat(a)[2]}">≈&nbsp;${a}</b><span>${esc(cat(a)[1].toLowerCase())}</span></div>`);
+   const mini={day:i===0?'Сегодня':name,a};
    return {mini,full:`<div class="card"><span>${esc(name)}, ${esc(new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'}))}</span><b style="color:${cat(a)[2]}">≈ ${a}</b><span class="risk" style="background:${r[1]}">Погода: ${r[0]}</span><span style="display:block">Ожидаемый уровень — «${esc(cat(a)[1].toLowerCase())}». ${wind==null?'':wind<1.5?`Ветер слабый, ${nf(wind,1)} м/с, смог почти не уносит.`:`Ветер ${nf(wind,1)} м/с.`} ${low?`Воздух застаивается у земли ${low} ${plural(low,'час','часа','часов')} из ${bl.length}.`:'Воздух у земли не застаивается.'} ${prec>=0.05?`Осадки — ${nf(prec,1)} мм.`:'Без осадков.'}</span></div>`}}).filter(Boolean).slice(0,3);
   for(const c of cards)MINI.push(c.mini);
-  $('sumFc').innerHTML=MINI.length?MINI.join(''):'<p class="empty">Прогноз сейчас недоступен.</p>';
+  // если уровень у всех дней один, он пишется один раз под карточками: так сводка помещается на экран телефона
+  const oneCat=MINI.length>1&&MINI.every(m=>cat(m.a)[1]===cat(MINI[0].a)[1]);
+  $('sumFc').innerHTML=MINI.length?MINI.map(m=>`<div class="card"><span>${esc(m.day)}</span><b style="color:${cat(m.a)[2]}">≈&nbsp;${m.a}</b>${oneCat?'':`<span>${esc(cat(m.a)[1].toLowerCase())}</span>`}</div>`).join(''):'<p class="empty">Прогноз сейчас недоступен.</p>';
+  $('sumFcCat').textContent=oneCat?`${MINI.length===2?'Оба дня':'Все три дня'} — «${cat(MINI[0].a)[1].toLowerCase()}».`:'';
   // точность прогноза — рядом с ним, а не только в пояснении на другой вкладке
   const A24=X.fc_hourly&&X.fc_hourly.acc&&X.fc_hourly.acc[24]&&X.fc_hourly.acc[24].n>=24?X.fc_hourly.acc[24]:null;
-  $('sumFcAcc').textContent=!MINI.length?'':A24?`Прогноз приблизительный: на сутки вперёд он в последние дни ошибался в среднем на ${A24.mae} ${plural(A24.mae,'пункт','пункта','пунктов')} индекса.`:'Прогноз приблизительный: насколько он точен, ещё проверяется.';
+  $('sumFcAcc').textContent=!MINI.length?'':A24?`За последние дни прогноз на сутки вперёд ошибался в среднем на ${A24.mae} ${plural(A24.mae,'пункт','пункта','пунктов')} индекса.`:'Прогноз приблизительный: насколько он точен, ещё проверяется.';
   $('fcst').innerHTML=cards.length?cards.map(c=>c.full).join(''):'<p class="empty">Прогноз сейчас недоступен: не ответил расчёт загрязнения или прогноз погоды. Страница проверит данные снова через 10 минут.</p>';
   if(!cards.length){$('fcstNote').textContent='';return}
   $('fcstNote').textContent=`Как считается: компьютерный расчёт CAMS на каждый день умножен на ${nf(k,1)}${SHP?' и поправлен на то, как смог обычно меняется за сутки':''}, потому что ${kBasis}.${usedFH?' Ближайшие часы взяты из прогноза по часам.':''} ${kKind==='day'?'Множитель считается по целым суткам, поэтому случайные скачки датчиков на прогноз не влияют.':kKind==='nomeas'?'Когда приборы снова пришлют данные, множитель пересчитается по ним.':kKind==='night'?'Когда за последние сутки наберётся достаточно данных, множитель пересчитается по ним.':kKind==='hour'?'Множитель по одному часу ненадёжен, и прогноз может заметно ошибаться.':''} Множитель не бывает больше 6. Строка «Погода» показывает, разгонит ли погода смог: его уносят ветер и осадки, а в безветрие, особенно когда сверху лежит тёплый воздух, он остаётся над городом.`});
@@ -771,8 +776,8 @@ function render(D,live){
  const extAge=X.t?(Date.now()-new Date(X.t).getTime())/36e5:null;
  $('dot').className='dot'+(fail.length||extAge==null||extAge>1.5?'':' live');
  const tnow=new Date().toLocaleTimeString('ru-RU',{timeZone:TZ,hour:'2-digit',minute:'2-digit'});
- let st=`Обновлено в ${tnow} по бишкекскому времени.`;
- if(X.t)st+=extAge>1.5?` Внимание: данные приборов не обновлялись с ${fmtUTC(X.t)}, поэтому старые показания не используются.`:` Данные приборов — на ${fmtUTC(X.t,{hour:'2-digit',minute:'2-digit'})}.`;
+ let st=X.t&&extAge<=1.5?`Обновлено в ${tnow}, данные приборов — на ${fmtUTC(X.t,{hour:'2-digit',minute:'2-digit'})} по времени Бишкека.`:`Обновлено в ${tnow} по времени Бишкека.`;
+ if(X.t&&extAge>1.5)st+=` Внимание: данные приборов не обновлялись с ${fmtUTC(X.t)}, поэтому старые показания не используются.`;
  if(fail.length)st+=` Не ответили: ${fail.map(k=>NAMES[k]).join(', ')}; проверим снова через 10 минут.`;
  $('stat').textContent=st;
  $('foot').textContent='Пока страница открыта, она обновляется каждые 10 минут. Показания дворовых датчиков собираются каждые 10 минут, данные IQAir и постов Кыргызгидромета — раз в 30 минут. Если основной сборщик данных не отвечает, страница берёт запасную копию.';

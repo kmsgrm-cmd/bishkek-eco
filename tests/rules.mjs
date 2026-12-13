@@ -37,7 +37,7 @@ export function check(T, S, o) {
 
   if (/(?<![\d,])0 (час|часов|дней|датчиков)/.test(all)) fail('неуклюже', (all.match(/[^.]*(?<![\d,])0 (час|часов|дней|датчиков)[^.]*/) || [''])[0]);
   // 3. Смог, а не дым: в советах и прогнозе загрязнённый воздух — это смог
-  for (const id of ['adv', 'sumAdv', 'advSub', 'hrSub', 'hrParts', 'fcst', 'sumFc', 'headline', 'bigCat'])
+  for (const id of ['adv', 'sumAdv', 'sumFcCat', 'advSub', 'hrSub', 'hrParts', 'fcst', 'sumFc', 'headline', 'bigCat'])
     if (/дым(?!оход)/i.test(txt(T[id]))) fail('дым вместо смога', `${id}: ${txt(T[id]).match(/[^.]*дым[^.]*/i)[0]}`);
 
   // 4. Время: прошедшее не выдаётся за будущее; «сегодня»/«завтра» верны
@@ -74,6 +74,8 @@ export function check(T, S, o) {
   // везде, где рядом стоят число и уровень, уровень должен соответствовать числу
   for (const m of all.matchAll(/(?:≈|около)\s(\d+)[^«\n]{0,40}?«([а-яё ,]+)»/g)) if (catName(+m[1]) !== m[2]) fail('уровень не совпадает с числом', `«${m[0]}»`);
   for (const s of T.sumFc || []) { const m = s.match(/≈\s(\d+) · (.+)$/); if (m && catName(+m[1]) !== m[2]) fail('уровень не совпадает с числом', `сводка: «${s}»`); }
+  const shared = txt(T.sumFcCat).match(/«(.+)»/);
+  if (shared) for (const s of T.sumFc || []) { const m = s.match(/≈\s(\d+)/); if (m && catName(+m[1]) !== shared[1]) fail('уровень не совпадает с числом', `сводка: «${s}», общий уровень «${shared[1]}»`); }
   for (const s of T.hrParts || []) { const m = s.match(/(\d+)–(\d+) · Индекс загрязнения, скорее всего, около (\d+)/); if (m && (+m[3] < +m[1] || +m[3] > +m[2])) fail('числа расходятся', `«${s.slice(0, 80)}»: ожидаемое вне пределов`); }
   // сводка и подробный прогноз показывают одно и то же
   const nums = a => (a || []).map(s => (s.match(/≈\s(\d+)/) || [])[1]);
